@@ -30,6 +30,7 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   crossOriginEmbedderPolicy: false,
   contentSecurityPolicy: false, // Managed by Next.js frontend
+  xFrameOptions: false, // Allow cross-origin iframe PDF previews from Cloudflare Pages / Vercel
 }));
 
 // Enable trust proxy for rate limiting behind Render load balancer
