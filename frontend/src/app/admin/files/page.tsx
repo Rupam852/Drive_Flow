@@ -1427,6 +1427,10 @@ function AdminFilesContent() {
       return;
     }
 
+    if (format) {
+      setShowDownloadModal(false);
+    }
+
     // Get a temporary download token
     let dlToken = '';
     try {
@@ -1447,7 +1451,6 @@ function AdminFilesContent() {
 
       addToast('Converting and downloading...');
       setDownloadProgress(-1);
-      setShowDownloadModal(false);
       try {
         const response = await api.get(`/files/${file.id}/download`, {
           params: { format },
@@ -2693,9 +2696,18 @@ function AdminFilesContent() {
 
         <AnimatePresence>
           {showDownloadModal && downloadingFile && (
-            <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14, ease: 'easeOut' }}
+              className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
               onClick={() => setShowDownloadModal(false)}>
-              <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
                 onClick={(e) => e.stopPropagation()}
                 className="glass-card w-[90vw] sm:max-w-sm p-6 rounded-3xl shadow-2xl border border-white/10">
                 <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
@@ -2738,7 +2750,7 @@ function AdminFilesContent() {
                   Cancel
                 </button>
               </motion.div>
-            </div>
+            </motion.div>
           )}
         </AnimatePresence>
         {/* Upload Progress Modal */}

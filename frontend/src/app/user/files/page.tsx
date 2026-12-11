@@ -27,10 +27,10 @@ const isVideo = (f: DriveFile) => f.mimeType.startsWith('video/');
 const isConvertible = (f: DriveFile) => {
   const mime = f.mimeType;
   if (mime === 'application/vnd.google-apps.folder') return false;
-  return mime.startsWith('application/vnd.google-apps.') || 
-         mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-         mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
-         mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  return mime.startsWith('application/vnd.google-apps.') ||
+    mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+    mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+    mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 };
 const isDoc = (f: DriveFile) => isConvertible(f) || f.mimeType.includes('pdf') || f.mimeType.includes('text');
 
@@ -144,7 +144,7 @@ export default function UserFilesPage() {
     setDownloadProgress(null);
   };
   const currentFolder = path[path.length - 1]!;
-  
+
   // 🧠 Smart LRU Cache (Max 25 folders in memory to prevent mobile RAM bloat)
   class FolderLRUCache {
     private max: number;
@@ -216,11 +216,11 @@ export default function UserFilesPage() {
       if (activeFolderIdRef.current === folderId) {
         setFiles(res.data);
       }
-    } catch (e) { 
-      console.error(e); 
-    } finally { 
+    } catch (e) {
+      console.error(e);
+    } finally {
       if (activeFolderIdRef.current === folderId) {
-        setLoading(false); 
+        setLoading(false);
       }
     }
   };
@@ -282,9 +282,9 @@ export default function UserFilesPage() {
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
       // If a modal is open, close it and stay on the page
-      if (previewFile)       { setPreviewFile(null); setPreviewToken(''); return; }
+      if (previewFile) { setPreviewFile(null); setPreviewToken(''); return; }
       if (showDownloadModal) { setShowDownloadModal(false); return; }
-      if (showMoveModal)     { setShowMoveModal(false);     return; }
+      if (showMoveModal) { setShowMoveModal(false); return; }
 
       // Otherwise handle folder navigation
       if (e.state?.path) {
@@ -335,7 +335,7 @@ export default function UserFilesPage() {
 
   const navigate = (folder: DriveFile) => {
     setSelected(new Set());
-    setSearchQuery(''); 
+    setSearchQuery('');
     const newPath = [...path, { id: folder.id, name: folder.name }];
     setPath(newPath);
     const url = new URL(window.location.href);
@@ -363,7 +363,7 @@ export default function UserFilesPage() {
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
         const blob = await res.blob();
-        
+
         const base64data = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onloadend = () => {
@@ -418,6 +418,10 @@ export default function UserFilesPage() {
       return;
     }
 
+    if (format) {
+      setShowDownloadModal(false);
+    }
+
     // Get a temporary download token
     let dlToken = '';
     try {
@@ -436,7 +440,6 @@ export default function UserFilesPage() {
 
       addToast('Converting and downloading...');
       setDownloadProgress(-1);
-      setShowDownloadModal(false);
       try {
         const response = await api.get(`/files/${file.id}/download`, {
           params: { format },
@@ -500,7 +503,7 @@ export default function UserFilesPage() {
       const zipFileName = file.name + '.zip';
       const name = encodeURIComponent(zipFileName);
       const url = `${getApiBase()}/files/bulk-download?fileIds=${file.id}&downloadToken=${dlToken}&fileName=${name}`;
-      
+
       addToast('Preparing folder ZIP...');
       setDownloadProgress(-1);
       try {
@@ -511,7 +514,7 @@ export default function UserFilesPage() {
             else setDownloadProgress(-1);
           }
         });
-        
+
         if (isNative) {
           const base64data = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
@@ -522,7 +525,7 @@ export default function UserFilesPage() {
             reader.onerror = reject;
             reader.readAsDataURL(response.data);
           });
-          
+
           const DownloadHelper = (window as any).Capacitor?.Plugins?.DownloadHelper;
           if (DownloadHelper) {
             await DownloadHelper.saveToDownloads({
@@ -563,7 +566,7 @@ export default function UserFilesPage() {
     // Single file download
     const isNative = !!(window as any).Capacitor?.isNativePlatform?.();
     const url = `${getApiBase()}/files/${file.id}/download?downloadToken=${dlToken}`;
-    
+
     addToast('Starting download...');
     setDownloadProgress(-1);
     try {
@@ -573,7 +576,7 @@ export default function UserFilesPage() {
           if (pe.total) setDownloadProgress(Math.round((pe.loaded * 100) / pe.total));
         }
       });
-      
+
       if (isNative) {
         const base64data = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
@@ -584,7 +587,7 @@ export default function UserFilesPage() {
           reader.onerror = reject;
           reader.readAsDataURL(response.data);
         });
-        
+
         const DownloadHelper = (window as any).Capacitor?.Plugins?.DownloadHelper;
         if (DownloadHelper) {
           await DownloadHelper.saveToDownloads({
@@ -624,7 +627,7 @@ export default function UserFilesPage() {
 
   const handleBulkDownload = () => {
     if (selected.size === 0) return;
-    setZipName(`driveflow-${new Date().toISOString().slice(0,10)}`);
+    setZipName(`driveflow-${new Date().toISOString().slice(0, 10)}`);
     setZipNameModal(true);
     setTimeout(() => zipNameRef.current?.select(), 100);
   };
@@ -646,7 +649,7 @@ export default function UserFilesPage() {
           else setDownloadProgress(-1);
         }
       });
-      
+
       if (isNative) {
         const base64data = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
@@ -657,7 +660,7 @@ export default function UserFilesPage() {
           reader.onerror = reject;
           reader.readAsDataURL(response.data);
         });
-        
+
         const DownloadHelper = (window as any).Capacitor?.Plugins?.DownloadHelper;
         if (DownloadHelper) {
           await DownloadHelper.saveToDownloads({
@@ -770,7 +773,7 @@ export default function UserFilesPage() {
       addToast('File moved successfully');
       fetchStats();
       await loadFiles(currentFolder.id, false, true);
-    } catch (e) { 
+    } catch (e) {
       console.error(e);
       addToast('Error moving file', 'error');
     } finally {
@@ -804,11 +807,11 @@ export default function UserFilesPage() {
 
   // Android back gesture — priority 10
   useAndroidBack(() => {
-    if (selected.size > 0)      { setSelected(new Set()); return true; }
-    if (previewFile)            { setPreviewFile(null); setPreviewToken(''); return true; }
-    if (showDownloadModal)      { setShowDownloadModal(false); return true; }
-    if (showMoveModal)          { setShowMoveModal(false); return true; }
-    if (zipNameModal)           { setZipNameModal(false); return true; }
+    if (selected.size > 0) { setSelected(new Set()); return true; }
+    if (previewFile) { setPreviewFile(null); setPreviewToken(''); return true; }
+    if (showDownloadModal) { setShowDownloadModal(false); return true; }
+    if (showMoveModal) { setShowMoveModal(false); return true; }
+    if (zipNameModal) { setZipNameModal(false); return true; }
     if (path.length > 1) {
       setSelected(new Set());
       setSearchQuery('');
@@ -827,7 +830,7 @@ export default function UserFilesPage() {
     <>
       <AnimatePresence>
         {isPulling && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: -50 }}
             animate={{ opacity: 1, y: pullDistance - 40 }}
             exit={{ opacity: 0, y: -50 }}
@@ -843,703 +846,712 @@ export default function UserFilesPage() {
         )}
       </AnimatePresence>
 
-      <motion.div 
+      <motion.div
         className="space-y-4"
-      onPanEnd={(_, info) => {
-        if (info.offset.x > 100 && Math.abs(info.offset.y) < 50 && path.length > 1) {
-          breadcrumbNav(path.length - 2);
-        }
-      }}
-    >
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        {/* Left: title + breadcrumb */}
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="min-w-0">
-            <h2 className="text-2xl font-bold text-white">My Files</h2>
-            <div 
-              ref={breadcrumbRef}
-              className="flex items-center gap-1 mt-1 overflow-x-auto no-scrollbar max-w-[75vw] sm:max-w-md scroll-smooth py-0.5"
-            >
-              {searchQuery ? (
-                <span className="text-xs sm:text-sm text-purple-400 font-medium flex items-center gap-2 whitespace-nowrap">
-                  <Search className="w-4 h-4" /> Search results for "{searchQuery}"
-                </span>
-              ) : (
-                path.map((p, i) => {
-                  const isLast = i === path.length - 1;
-                  return (
-                    <span key={p.id || i} className="flex items-center gap-1 shrink-0">
-                      {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500 shrink-0" />}
-                      <button
-                        onClick={() => breadcrumbNav(i)}
-                        title={p.name || 'Root'}
-                        className={`text-xs sm:text-sm transition-all rounded-lg px-2 py-0.5 flex items-center gap-1 max-w-[120px] sm:max-w-[180px]
+        onPanEnd={(_, info) => {
+          if (info.offset.x > 100 && Math.abs(info.offset.y) < 50 && path.length > 1) {
+            breadcrumbNav(path.length - 2);
+          }
+        }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          {/* Left: title + breadcrumb */}
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="min-w-0">
+              <h2 className="text-2xl font-bold text-white">My Files</h2>
+              <div
+                ref={breadcrumbRef}
+                className="flex items-center gap-1 mt-1 overflow-x-auto no-scrollbar max-w-[75vw] sm:max-w-md scroll-smooth py-0.5"
+              >
+                {searchQuery ? (
+                  <span className="text-xs sm:text-sm text-purple-400 font-medium flex items-center gap-2 whitespace-nowrap">
+                    <Search className="w-4 h-4" /> Search results for "{searchQuery}"
+                  </span>
+                ) : (
+                  path.map((p, i) => {
+                    const isLast = i === path.length - 1;
+                    return (
+                      <span key={p.id || i} className="flex items-center gap-1 shrink-0">
+                        {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500 shrink-0" />}
+                        <button
+                          onClick={() => breadcrumbNav(i)}
+                          title={p.name || 'Root'}
+                          className={`text-xs sm:text-sm transition-all rounded-lg px-2 py-0.5 flex items-center gap-1 max-w-[120px] sm:max-w-[180px]
                           ${isLast
-                            ? 'bg-purple-500/20 text-purple-300 font-bold border border-purple-500/30'
-                            : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
-                      >
-                        {i === 0 ? <Home className="w-3.5 h-3.5 shrink-0" /> : null}
-                        <span className="truncate">{i === 0 ? (p.name || 'Root') : p.name}</span>
-                      </button>
-                    </span>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Right: view toggle */}
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
-          <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
-            <button onClick={() => setViewMode('list')}
-              className={`p-1.5 rounded-lg transition-colors ${viewMode === 'list' ? 'bg-white/10 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
-              <MoreVertical className="w-4 h-4 rotate-90" />
-            </button>
-            <button onClick={() => setViewMode('grid')}
-              className={`p-1.5 rounded-lg transition-colors ${viewMode === 'grid' ? 'bg-white/10 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
-              <Square className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-
-      {/* Search & Categories */}
-      <div className="flex flex-col md:flex-row gap-4 items-center justify-between mb-2">
-        <div className="relative w-full md:max-w-md group">
-          <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-purple-400 transition-colors">
-            <Search className="w-4 h-4" />
-          </div>
-          <input 
-            type="text" 
-            placeholder="Search files..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-12 pr-4 py-3 bg-white/5 border border-white/10 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 transition-all outline-none"
-          />
-        </div>
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full md:w-auto pb-1">
-          {[
-            { id: 'all', label: 'All', icon: <Home className="w-3 h-3" /> },
-            { id: 'folders', label: 'Folders', icon: <Folder className="w-3 h-3 text-yellow-400" /> },
-            { id: 'images', label: 'Images', icon: <Image className="w-3 h-3" /> },
-            { id: 'docs', label: 'Docs', icon: <FileText className="w-3 h-3" /> },
-            { id: 'videos', label: 'Videos', icon: <Film className="w-3 h-3" /> },
-          ].map(cat => (
-            <button key={cat.id} onClick={() => setActiveCategory(cat.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium transition-all border
-                ${activeCategory === cat.id 
-                  ? 'bg-purple-500 text-white border-purple-400' 
-                  : 'bg-white/5 text-gray-400 border-white/5 hover:bg-white/10 hover:border-white/10'}`}>
-              {cat.icon} {cat.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="glass-card rounded-2xl overflow-hidden min-h-[400px]">
-        {loading ? (
-          <div className="py-24 flex flex-col items-center justify-center text-white space-y-3 min-h-[400px]">
-            <div className="relative flex items-center justify-center">
-              <div className="w-12 h-12 border-4 border-purple-500/20 border-t-purple-500 rounded-full animate-spin"></div>
-              <CloudLogo size={24} className="absolute animate-pulse" />
-            </div>
-            <div className="text-center">
-              <p className="text-sm font-bold text-white tracking-tight">Fetching files...</p>
-              <p className="text-xs text-gray-400 mt-0.5">Syncing drive directory</p>
-            </div>
-          </div>
-        ) : filteredFiles.length === 0 ? (
-          <div className="py-20 text-center text-gray-500 flex flex-col items-center gap-3">
-            <Folder className="w-12 h-12 opacity-20" />
-            <p>{searchQuery ? 'No matches found' : 'This folder is empty'}</p>
-          </div>
-        ) : viewMode === 'list' ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-white/10 text-gray-400 text-xs uppercase tracking-wider">
-                  <th className="px-3 sm:px-6 py-4 font-semibold w-full">Name</th>
-                  <th className="px-6 py-4 font-semibold">Size</th>
-                  <th className="px-6 py-4 font-semibold text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredFiles.map((file, i) => (
-                  <motion.tr key={file.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.02 }}
-                    onClick={() => handleItemClick(file)}
-                    onPointerDown={(e) => handleItemPointerDown(file.id, e)}
-                    onPointerMove={handleItemPointerMove}
-                    onPointerUp={handleItemPointerUp}
-                    onPointerCancel={handleItemPointerUp}
-                    onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
-                    className={`border-b border-white/5 hover:bg-white/5 transition-colors group cursor-pointer ${selected.has(file.id) ? 'bg-purple-500/10' : ''}`}>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4 w-full">
-                      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                        <button onClick={(e) => { e.stopPropagation(); toggleSelect(file.id); }}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          className="mr-1 sm:mr-2 shrink-0">
-                          {selected.has(file.id) 
-                            ? <Check className="w-4 h-4 text-purple-400" /> 
-                            : <div className="w-4 h-4 border border-white/20 rounded group-hover:border-white/40" />
-                          }
+                              ? 'bg-purple-500/20 text-purple-300 font-bold border border-purple-500/30'
+                              : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
+                        >
+                          {i === 0 ? <Home className="w-3.5 h-3.5 shrink-0" /> : null}
+                          <span className="truncate">{i === 0 ? (p.name || 'Root') : p.name}</span>
                         </button>
-                        <div className="no-long-press flex items-center gap-2 sm:gap-3 text-white group-hover:text-purple-300 transition-colors text-left flex-1 min-w-0">
-                          <FileIcon file={file} />
-                          <span className="text-sm font-medium truncate flex-1 min-w-0" title={file.name}>{file.name}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-gray-400 text-sm font-medium whitespace-nowrap">{fmt(file.size, isFolder(file))}</td>
-                    <td className="px-6 py-4 text-right">
-                      {!(currentFolder.id === ROOT_ID && isFolder(file)) && (
-                        <button onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
-                          <Download className="w-5 h-5" />
-                        </button>
-                      )}
-                    </td>
-                  </motion.tr>
-                ))}
-              </tbody>
-            </table>
+                      </span>
+                    );
+                  })
+                )}
+              </div>
+            </div>
           </div>
-        ) : (
-          <div className="p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-            {filteredFiles.map((file, i) => (
-              <motion.div key={file.id} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}
-                draggable
-                onDragStart={(e: any) => {
-                  e.dataTransfer.setData('fileId', file.id);
-                  e.dataTransfer.setData('fileName', file.name);
-                }}
-                onDragOver={(e) => {
-                  if (file.mimeType === 'application/vnd.google-apps.folder') {
-                    e.preventDefault();
-                    e.currentTarget.classList.add('bg-purple-500/20', 'border-purple-500');
-                  }
-                }}
-                onDragLeave={(e) => {
-                  e.currentTarget.classList.remove('bg-purple-500/20', 'border-purple-500');
-                }}
-                onDrop={async (e) => {
-                  if (file.mimeType === 'application/vnd.google-apps.folder') {
-                    e.preventDefault();
-                    e.currentTarget.classList.remove('bg-purple-500/20', 'border-purple-500');
-                    const draggedId = e.dataTransfer.getData('fileId');
-                    if (draggedId && draggedId !== file.id) {
-                      handleMove(file.id, [draggedId]);
-                    }
-                  }
-                }}
-                onClick={() => handleItemClick(file)}
-                onPointerDown={(e) => handleItemPointerDown(file.id, e)}
-                onPointerMove={handleItemPointerMove}
-                onPointerUp={handleItemPointerUp}
-                onPointerCancel={handleItemPointerUp}
-                onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
-                className={`no-long-press relative p-4 rounded-3xl border transition-all cursor-pointer group flex flex-col items-center gap-3
-                  ${selected.has(file.id) 
-                    ? 'bg-purple-500/10 border-purple-500/40 shadow-sm' 
-                    : 'bg-white/5 border-white/5 hover:bg-white/10 hover:border-white/20'}`}>
-                
-                {/* Selection Checkbox */}
-                <div className={`absolute top-2 left-2 z-10 transition-all duration-200 
-                  ${selected.has(file.id) ? 'opacity-100 scale-100' : 'opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100'}`}
-                  onPointerDown={e => e.stopPropagation()}
-                  onClick={e => { e.stopPropagation(); toggleSelect(file.id); }}>
-                  <div className={`p-1 rounded-md border transition-all
-                    ${selected.has(file.id) ? 'bg-purple-500 border-purple-400' : 'bg-black/40 border-white/10 hover:border-white/30'}`}>
-                    {selected.has(file.id) 
-                      ? <Check className="w-2.5 h-2.5 text-white stroke-[4px]" /> 
-                      : <div className="w-2.5 h-2.5" />
-                    }
-                  </div>
-                </div>
 
-                <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-white/5">
-                  <FileIcon file={file} />
-                </div>
-                <div className="text-center w-full">
-                  <p className="text-white text-xs font-medium break-words mb-1">{file.name}</p>
-                  <p className="text-gray-500 text-[10px] font-medium">{fmt(file.size, isFolder(file))}</p>
-                </div>
+          {/* Right: view toggle */}
+          <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+            <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
+              <button onClick={() => setViewMode('list')}
+                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'list' ? 'bg-white/10 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
+                <MoreVertical className="w-4 h-4 rotate-90" />
+              </button>
+              <button onClick={() => setViewMode('grid')}
+                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'grid' ? 'bg-white/10 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
+                <Square className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
 
-              </motion.div>
+
+        {/* Search & Categories */}
+        <div className="flex flex-col md:flex-row gap-4 items-center justify-between mb-2">
+          <div className="relative w-full md:max-w-md group">
+            <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-purple-400 transition-colors">
+              <Search className="w-4 h-4" />
+            </div>
+            <input
+              type="text"
+              placeholder="Search files..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-12 pr-4 py-3 bg-white/5 border border-white/10 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 transition-all outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full md:w-auto pb-1">
+            {[
+              { id: 'all', label: 'All', icon: <Home className="w-3 h-3" /> },
+              { id: 'folders', label: 'Folders', icon: <Folder className="w-3 h-3 text-yellow-400" /> },
+              { id: 'images', label: 'Images', icon: <Image className="w-3 h-3" /> },
+              { id: 'docs', label: 'Docs', icon: <FileText className="w-3 h-3" /> },
+              { id: 'videos', label: 'Videos', icon: <Film className="w-3 h-3" /> },
+            ].map(cat => (
+              <button key={cat.id} onClick={() => setActiveCategory(cat.id)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium transition-all border
+                ${activeCategory === cat.id
+                    ? 'bg-purple-500 text-white border-purple-400'
+                    : 'bg-white/5 text-gray-400 border-white/5 hover:bg-white/10 hover:border-white/10'}`}>
+                {cat.icon} {cat.label}
+              </button>
             ))}
           </div>
-        )}
-      </div>
+        </div>
 
-      {/* Preview Modal */}
-      <AnimatePresence>
-        {previewFile && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 backdrop-blur-xl p-0 sm:p-4"
-            onClick={() => setPreviewFile(null)}>
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }} 
-              animate={{ scale: 1, opacity: 1 }} 
-              exit={{ scale: 0.95, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full h-full sm:max-w-5xl sm:max-h-[90vh] flex flex-col glass-card border-none sm:rounded-[32px] overflow-hidden shadow-[0_0_100px_rgba(0,0,0,0.5)]">
-              
-              {/* Top Bar */}
-              <div className="p-4 sm:p-6 flex items-center justify-between bg-white/5 border-b border-white/5">
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-purple-500/20 flex items-center justify-center shrink-0">
-                    <FileIcon file={previewFile} />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-white font-bold truncate text-sm sm:text-base">{previewFile.name}</h3>
-                    <p className="text-[10px] text-gray-500 uppercase tracking-widest">{previewFile.mimeType}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-2">
-                  {(previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) && (
-                    <button onClick={async () => {
-                      let dlToken = '';
-                      try {
-                        const res = await api.post('/files/download-token', { fileId: previewFile.id });
-                        dlToken = res.data.downloadToken;
-                      } catch (e) {
-                        addToast('Failed to open file', 'error');
-                        return;
-                      }
-                      const url = `${getApiBase()}/files/${previewFile.id}/download?downloadToken=${dlToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${Date.now()}`;
-                      const isNative = !!(window as any).Capacitor?.isNativePlatform?.();
-                      if (isNative) {
-                        window.open(url, '_system');
-                      } else {
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.target = '_blank';
-                        a.rel = 'noopener noreferrer';
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-                      }
-                    }}
-                      className="p-2 sm:p-3 bg-white/5 hover:bg-white/10 text-white rounded-xl transition-all active:scale-90" title="Open in New Tab">
-                      <ExternalLink className="w-4 h-4 sm:w-5 sm:h-5" />
-                    </button>
-                  )}
-                  <button onClick={() => handleDownload(previewFile)}
-                    className="p-2 sm:p-3 bg-white/5 hover:bg-white/10 text-white rounded-xl transition-all active:scale-90" title="Download">
-                    <Download className="w-4 h-4 sm:w-5 sm:h-5" />
-                  </button>
-                  <button onClick={() => { setPreviewFile(null); setPreviewToken(''); }}
-                    className="p-2 sm:p-3 bg-white/5 hover:bg-red-500/20 text-gray-400 hover:text-red-400 rounded-xl transition-all active:scale-90">
-                    <X className="w-5 h-5 sm:w-6 sm:h-6" />
-                  </button>
-                </div>
+        <div className="glass-card rounded-2xl overflow-hidden min-h-[400px]">
+          {loading ? (
+            <div className="py-24 flex flex-col items-center justify-center text-white space-y-3 min-h-[400px]">
+              <div className="relative flex items-center justify-center">
+                <div className="w-12 h-12 border-4 border-purple-500/20 border-t-purple-500 rounded-full animate-spin"></div>
+                <CloudLogo size={24} className="absolute animate-pulse" />
               </div>
- 
-              {/* Media Content */}
-              <div className="flex-1 relative flex items-center justify-center bg-black/20 overflow-hidden group">
-                <div className="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none">
-                  <div className="w-64 h-64 bg-purple-500/30 rounded-full blur-[100px]" />
-                </div>
+              <div className="text-center">
+                <p className="text-sm font-bold text-white tracking-tight">Fetching files...</p>
+                <p className="text-xs text-gray-400 mt-0.5">Syncing drive directory</p>
+              </div>
+            </div>
+          ) : filteredFiles.length === 0 ? (
+            <div className="py-20 text-center text-gray-500 flex flex-col items-center gap-3">
+              <Folder className="w-12 h-12 opacity-20" />
+              <p>{searchQuery ? 'No matches found' : 'This folder is empty'}</p>
+            </div>
+          ) : viewMode === 'list' ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-white/10 text-gray-400 text-xs uppercase tracking-wider">
+                    <th className="px-3 sm:px-6 py-4 font-semibold w-full">Name</th>
+                    <th className="px-6 py-4 font-semibold">Size</th>
+                    <th className="px-6 py-4 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredFiles.map((file, i) => (
+                    <motion.tr key={file.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.02 }}
+                      onClick={() => handleItemClick(file)}
+                      onPointerDown={(e) => handleItemPointerDown(file.id, e)}
+                      onPointerMove={handleItemPointerMove}
+                      onPointerUp={handleItemPointerUp}
+                      onPointerCancel={handleItemPointerUp}
+                      onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
+                      className={`border-b border-white/5 hover:bg-white/5 transition-colors group cursor-pointer ${selected.has(file.id) ? 'bg-purple-500/10' : ''}`}>
+                      <td className="px-3 sm:px-6 py-3 sm:py-4 w-full">
+                        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                          <button onClick={(e) => { e.stopPropagation(); toggleSelect(file.id); }}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            className="mr-1 sm:mr-2 shrink-0">
+                            {selected.has(file.id)
+                              ? <Check className="w-4 h-4 text-purple-400" />
+                              : <div className="w-4 h-4 border border-white/20 rounded group-hover:border-white/40" />
+                            }
+                          </button>
+                          <div className="no-long-press flex items-center gap-2 sm:gap-3 text-white group-hover:text-purple-300 transition-colors text-left flex-1 min-w-0">
+                            <FileIcon file={file} />
+                            <span className="text-sm font-medium truncate flex-1 min-w-0" title={file.name}>{file.name}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-gray-400 text-sm font-medium whitespace-nowrap">{fmt(file.size, isFolder(file))}</td>
+                      <td className="px-6 py-4 text-right">
+                        {!(currentFolder.id === ROOT_ID && isFolder(file)) && (
+                          <button onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
+                            <Download className="w-5 h-5" />
+                          </button>
+                        )}
+                      </td>
+                    </motion.tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+              {filteredFiles.map((file, i) => (
+                <motion.div key={file.id} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}
+                  draggable
+                  onDragStart={(e: any) => {
+                    e.dataTransfer.setData('fileId', file.id);
+                    e.dataTransfer.setData('fileName', file.name);
+                  }}
+                  onDragOver={(e) => {
+                    if (file.mimeType === 'application/vnd.google-apps.folder') {
+                      e.preventDefault();
+                      e.currentTarget.classList.add('bg-purple-500/20', 'border-purple-500');
+                    }
+                  }}
+                  onDragLeave={(e) => {
+                    e.currentTarget.classList.remove('bg-purple-500/20', 'border-purple-500');
+                  }}
+                  onDrop={async (e) => {
+                    if (file.mimeType === 'application/vnd.google-apps.folder') {
+                      e.preventDefault();
+                      e.currentTarget.classList.remove('bg-purple-500/20', 'border-purple-500');
+                      const draggedId = e.dataTransfer.getData('fileId');
+                      if (draggedId && draggedId !== file.id) {
+                        handleMove(file.id, [draggedId]);
+                      }
+                    }
+                  }}
+                  onClick={() => handleItemClick(file)}
+                  onPointerDown={(e) => handleItemPointerDown(file.id, e)}
+                  onPointerMove={handleItemPointerMove}
+                  onPointerUp={handleItemPointerUp}
+                  onPointerCancel={handleItemPointerUp}
+                  onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
+                  className={`no-long-press relative p-4 rounded-3xl border transition-all cursor-pointer group flex flex-col items-center gap-3
+                  ${selected.has(file.id)
+                      ? 'bg-purple-500/10 border-purple-500/40 shadow-sm'
+                      : 'bg-white/5 border-white/5 hover:bg-white/10 hover:border-white/20'}`}>
 
-                {previewLoading && (isImage(previewFile) || isVideo(previewFile) || previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) && (
-                  <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0c0a18]/90 backdrop-blur-sm">
-                    <Loader2 className="w-9 h-9 text-purple-400 animate-spin" />
-                    <p className="text-sm font-medium text-white">Loading preview...</p>
-                    <p className="text-xs text-gray-400 max-w-xs truncate px-4">{previewFile.name}</p>
+                  {/* Selection Checkbox */}
+                  <div className={`absolute top-2 left-2 z-10 transition-all duration-200 
+                  ${selected.has(file.id) ? 'opacity-100 scale-100' : 'opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100'}`}
+                    onPointerDown={e => e.stopPropagation()}
+                    onClick={e => { e.stopPropagation(); toggleSelect(file.id); }}>
+                    <div className={`p-1 rounded-md border transition-all
+                    ${selected.has(file.id) ? 'bg-purple-500 border-purple-400' : 'bg-black/40 border-white/10 hover:border-white/30'}`}>
+                      {selected.has(file.id)
+                        ? <Check className="w-2.5 h-2.5 text-white stroke-[4px]" />
+                        : <div className="w-2.5 h-2.5" />
+                      }
+                    </div>
                   </div>
-                )}
-                
-                {isImage(previewFile) ? (
-                  <img 
-                    src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`}
-                    alt={previewFile.name}
-                    onLoad={() => setPreviewLoading(false)}
-                    onError={() => setPreviewLoading(false)}
-                    className={`max-h-full max-w-full object-contain shadow-2xl relative z-10 transition-opacity duration-200 ${previewLoading ? 'opacity-0' : 'opacity-100'}`} />
-                ) : isVideo(previewFile) ? (
-                  <video 
-                    controls 
-                    autoPlay
-                    onLoadedData={() => setPreviewLoading(false)}
-                    onError={() => setPreviewLoading(false)}
-                    className="max-h-full w-full relative z-10 shadow-2xl" 
-                    src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`} />
-                ) : (previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) ? (
-                  (() => {
-                    const directPdfUrl = `${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${previewVersion}`;
-                    const isMobileOrNative = Capacitor.isNativePlatform() || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
-                    const iframeSrc = isMobileOrNative
-                      ? `https://docs.google.com/gview?url=${encodeURIComponent(directPdfUrl)}&embedded=true`
-                      : directPdfUrl;
-                    return (
-                      <iframe
-                        src={iframeSrc}
-                        onLoad={() => setPreviewLoading(false)}
-                        onError={() => setPreviewLoading(false)}
-                        className={`w-full h-full border-none relative z-10 transition-opacity duration-200 ${previewLoading ? 'opacity-0 bg-transparent' : 'opacity-100 bg-white'}`} />
-                    );
-                  })()
-                ) : (
-                  <div className="flex flex-col items-center gap-6 text-gray-500 relative z-10">
-                    <div className="w-24 h-24 bg-white/5 rounded-[32px] flex items-center justify-center border border-white/5 shadow-2xl">
+
+                  <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-white/5">
+                    <FileIcon file={file} />
+                  </div>
+                  <div className="text-center w-full">
+                    <p className="text-white text-xs font-medium break-words mb-1">{file.name}</p>
+                    <p className="text-gray-500 text-[10px] font-medium">{fmt(file.size, isFolder(file))}</p>
+                  </div>
+
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Preview Modal */}
+        <AnimatePresence>
+          {previewFile && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 backdrop-blur-xl p-0 sm:p-4"
+              onClick={() => setPreviewFile(null)}>
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full h-full sm:max-w-5xl sm:max-h-[90vh] flex flex-col glass-card border-none sm:rounded-[32px] overflow-hidden shadow-[0_0_100px_rgba(0,0,0,0.5)]">
+
+                {/* Top Bar */}
+                <div className="p-4 sm:p-6 flex items-center justify-between bg-white/5 border-b border-white/5">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-purple-500/20 flex items-center justify-center shrink-0">
                       <FileIcon file={previewFile} />
                     </div>
-                    <div className="text-center">
-                      <p className="text-white font-medium">No Live Preview</p>
-                      <p className="text-xs text-gray-500 mt-1">Download to view this file type</p>
-                      <button onClick={() => handleDownload(previewFile)}
-                        className="mt-6 px-6 py-2.5 bg-purple-600 text-white rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-purple-500 transition-all">
-                        Download Now
+                    <div className="min-w-0">
+                      <h3 className="text-white font-bold truncate text-sm sm:text-base">{previewFile.name}</h3>
+                      <p className="text-[10px] text-gray-500 uppercase tracking-widest">{previewFile.mimeType}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-2">
+                    {(previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) && (
+                      <button onClick={async () => {
+                        let dlToken = '';
+                        try {
+                          const res = await api.post('/files/download-token', { fileId: previewFile.id });
+                          dlToken = res.data.downloadToken;
+                        } catch (e) {
+                          addToast('Failed to open file', 'error');
+                          return;
+                        }
+                        const url = `${getApiBase()}/files/${previewFile.id}/download?downloadToken=${dlToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${Date.now()}`;
+                        const isNative = !!(window as any).Capacitor?.isNativePlatform?.();
+                        if (isNative) {
+                          window.open(url, '_system');
+                        } else {
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.target = '_blank';
+                          a.rel = 'noopener noreferrer';
+                          document.body.appendChild(a);
+                          a.click();
+                          document.body.removeChild(a);
+                        }
+                      }}
+                        className="p-2 sm:p-3 bg-white/5 hover:bg-white/10 text-white rounded-xl transition-all active:scale-90" title="Open in New Tab">
+                        <ExternalLink className="w-4 h-4 sm:w-5 sm:h-5" />
                       </button>
-                    </div>
+                    )}
+                    <button onClick={() => handleDownload(previewFile)}
+                      className="p-2 sm:p-3 bg-white/5 hover:bg-white/10 text-white rounded-xl transition-all active:scale-90" title="Download">
+                      <Download className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </button>
+                    <button onClick={() => { setPreviewFile(null); setPreviewToken(''); }}
+                      className="p-2 sm:p-3 bg-white/5 hover:bg-red-500/20 text-gray-400 hover:text-red-400 rounded-xl transition-all active:scale-90">
+                      <X className="w-5 h-5 sm:w-6 sm:h-6" />
+                    </button>
                   </div>
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-      {/* Download Options Modal */}
-      <AnimatePresence>
-        {showDownloadModal && downloadingFile && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
-            onClick={() => setShowDownloadModal(false)}>
-            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="glass-card w-[90vw] sm:max-w-sm p-6 rounded-3xl shadow-2xl border border-white/10">
-              <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
-                <Download className="w-5 h-5 text-purple-400" /> Download Options
-              </h3>
-              <p className="text-sm text-gray-400 mb-6">Choose format for <b>{downloadingFile.name}</b></p>
-              
-              <div className="grid gap-3">
-                <button onClick={() => handleDownload(downloadingFile, 'pdf')}
-                  className="flex items-center justify-between p-4 bg-white/5 border border-white/10 rounded-2xl hover:bg-purple-500/10 hover:border-purple-500/30 transition-all group text-left">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-red-500/20 rounded-lg text-red-400 group-hover:scale-110 transition-transform">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-white font-medium text-sm">PDF Document</p>
-                      <p className="text-[10px] text-gray-500">Best for sharing & printing</p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-purple-400 transition-colors" />
-                </button>
-
-                <button onClick={() => handleDownload(downloadingFile, downloadingFile.mimeType.startsWith('application/vnd.google-apps.') ? 'docx' : 'original')}
-                  className="flex items-center justify-between p-4 bg-white/5 border border-white/10 rounded-2xl hover:bg-blue-500/10 hover:border-blue-500/30 transition-all group text-left">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-blue-500/20 rounded-lg text-blue-400 group-hover:scale-110 transition-transform">
-                      <File className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-white font-medium text-sm">Word Document (.docx)</p>
-                      <p className="text-[10px] text-gray-500">Best for editing</p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-blue-400 transition-colors" />
-                </button>
-              </div>
-
-              <button onClick={() => setShowDownloadModal(false)}
-                className="w-full mt-6 py-2 text-sm text-gray-500 hover:text-white transition-colors">
-                Cancel
-              </button>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Floating Action Bar */}
-      <AnimatePresence>
-        {selected.size > 0 && (
-          <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] glass-card px-6 py-4 rounded-full shadow-[0_20px_50px_rgba(0,0,0,0.5)] border border-white/20 flex items-center gap-6">
-            <span className="text-white font-medium text-sm whitespace-nowrap">
-              <span className="text-purple-400 font-bold">{selected.size}</span> selected
-            </span>
-            <div className="w-px h-6 bg-white/20" />
-            <button onClick={handleBulkDownload} className="flex items-center gap-2 text-white hover:text-purple-400 transition-colors whitespace-nowrap">
-              <Download className="w-5 h-5" />
-              <span className="text-sm font-medium">Download All</span>
-            </button>
-            <button onClick={() => setSelected(new Set())} className="flex items-center gap-2 text-gray-400 hover:text-red-400 transition-colors ml-2" title="Clear selection">
-              <X className="w-5 h-5" />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Toasts - Centered at top of screen below header */}
-      <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[300] flex flex-col gap-3 pointer-events-none w-[90vw] max-w-sm">
-        <AnimatePresence>
-          {toasts.map(t => (
-            <motion.div key={t.id}
-              initial={{ y: -40, opacity: 0, scale: 0.9 }}
-              animate={{ y: 0, opacity: 1, scale: 1 }}
-              exit={{ y: -40, opacity: 0, scale: 0.9 }}
-              transition={{ type: "spring", stiffness: 350, damping: 25 }}
-              className={`pointer-events-auto px-5 py-3.5 rounded-[20px] shadow-2xl backdrop-blur-xl border flex items-center gap-4 min-w-[280px] max-w-sm relative overflow-hidden group
-                ${t.type === 'success' ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400 shadow-emerald-500/20' : 
-                  'bg-rose-500/15 border-rose-500/30 text-rose-400 shadow-rose-500/20'}`}>
-              
-              <div className={`flex-shrink-0 w-10 h-10 rounded-xl flex items-center justify-center border shadow-inner
-                ${t.type === 'success' ? 'bg-emerald-500/20 border-emerald-500/30' : 'bg-rose-500/20 border-rose-500/30'}`}>
-                {t.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
-              </div>
-
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] font-bold tracking-wider leading-tight mb-0.5 uppercase opacity-60">
-                  {t.type}
-                </p>
-                <p className="text-sm font-medium text-white/90 truncate">{t.msg}</p>
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
-
-      {/* Download Progress Overlay */}
-      <AnimatePresence>
-        {downloadProgress !== null && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-black/70 backdrop-blur-sm">
-            <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.85, opacity: 0 }}
-              className="glass-card p-8 rounded-3xl w-[85vw] sm:max-w-xs text-center border border-white/20 shadow-2xl relative overflow-hidden">
-
-              {/* Static Premium Green Active Badge on Top Right */}
-              <div className="absolute top-4 right-4 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-semibold tracking-wide">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>Active</span>
-              </div>
-
-              {/* Circular Progress */}
-              <div className="relative w-24 h-24 mx-auto mb-6 mt-2">
-                <svg viewBox="0 0 96 96" className="w-full h-full -rotate-90">
-                  <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
-                  <motion.circle
-                    cx="48" cy="48" r="40"
-                    fill="none"
-                    stroke="url(#dlGradUser)"
-                    strokeWidth="8"
-                    strokeLinecap="round"
-                    strokeDasharray={251}
-                    animate={{
-                      strokeDashoffset: 251 - (251 * (downloadProgress === -1 ? Math.round(fakeProgress) : downloadProgress)) / 100
-                    }}
-                    transition={{ duration: 0.3, ease: "easeOut" }}
-                    style={{ originX: '50%', originY: '50%' }}
-                  />
-                  <defs>
-                    <linearGradient id="dlGradUser" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#06b6d4" />
-                      <stop offset="100%" stopColor="#3b82f6" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <motion.span
-                    key={downloadProgress === -1 ? 'fake' : 'real'}
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    className="text-xl font-bold text-white tabular-nums"
-                  >
-                    {downloadProgress === -1
-                      ? `${Math.round(fakeProgress)}%`
-                      : `${downloadProgress}%`
-                    }
-                  </motion.span>
                 </div>
-              </div>
 
-              <h3 className="text-lg font-bold text-white mb-1">
-                {downloadProgress === -1
-                  ? (fakeProgress < 35 ? 'Preparing...' : `Downloading ${Math.round(fakeProgress)}%`)
-                  : downloadProgress === 100
-                    ? '100% Complete!'
-                    : `Downloading ${downloadProgress}%`}
-              </h3>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                {downloadProgress === -1
-                  ? (fakeProgress < 35 ? 'Zipping & preparing your files, please wait' : 'Transferring file data...')
-                  : downloadProgress === 100
-                    ? 'File downloaded successfully'
-                    : 'Downloading your files...'}
-              </p>
+                {/* Media Content */}
+                <div className="flex-1 relative flex items-center justify-center bg-black/20 overflow-hidden group">
+                  <div className="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none">
+                    <div className="w-64 h-64 bg-purple-500/30 rounded-full blur-[100px]" />
+                  </div>
 
-              {/* Progress bar */}
-              <div className="mt-6 h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                <motion.div
-                  className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full"
-                  animate={{ width: `${downloadProgress === -1 ? Math.round(fakeProgress) : downloadProgress}%` }}
-                  transition={{ duration: 0.3, ease: "easeOut" }}
-                />
-              </div>
+                  {previewLoading && (isImage(previewFile) || isVideo(previewFile) || previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) && (
+                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0c0a18]/90 backdrop-blur-sm">
+                      <Loader2 className="w-9 h-9 text-purple-400 animate-spin" />
+                      <p className="text-sm font-medium text-white">Loading preview...</p>
+                      <p className="text-xs text-gray-400 max-w-xs truncate px-4">{previewFile.name}</p>
+                    </div>
+                  )}
 
-              {/* Reassurance Note */}
-              <p className="mt-5 text-[11px] text-gray-400/80 bg-white/5 py-2 px-3 rounded-xl border border-white/5 leading-snug">
-                ⚡ Large ZIPs take a moment to compress on cloud. Please keep app open.
-              </p>
-
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ZIP Name Modal */}
-      <AnimatePresence>
-        {zipNameModal && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-xl px-4">
+                  {isImage(previewFile) ? (
+                    <img
+                      src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`}
+                      alt={previewFile.name}
+                      onLoad={() => setPreviewLoading(false)}
+                      onError={() => setPreviewLoading(false)}
+                      className={`max-h-full max-w-full object-contain shadow-2xl relative z-10 transition-opacity duration-200 ${previewLoading ? 'opacity-0' : 'opacity-100'}`} />
+                  ) : isVideo(previewFile) ? (
+                    <video
+                      controls
+                      autoPlay
+                      onLoadedData={() => setPreviewLoading(false)}
+                      onError={() => setPreviewLoading(false)}
+                      className="max-h-full w-full relative z-10 shadow-2xl"
+                      src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`} />
+                  ) : (previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) ? (
+                    (() => {
+                      const directPdfUrl = `${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${previewVersion}`;
+                      const isMobileOrNative = Capacitor.isNativePlatform() || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+                      const iframeSrc = isMobileOrNative
+                        ? `https://docs.google.com/gview?url=${encodeURIComponent(directPdfUrl)}&embedded=true`
+                        : directPdfUrl;
+                      return (
+                        <iframe
+                          src={iframeSrc}
+                          onLoad={() => setPreviewLoading(false)}
+                          onError={() => setPreviewLoading(false)}
+                          className={`w-full h-full border-none relative z-10 transition-opacity duration-200 ${previewLoading ? 'opacity-0 bg-transparent' : 'opacity-100 bg-white'}`} />
+                      );
+                    })()
+                  ) : (
+                    <div className="flex flex-col items-center gap-6 text-gray-500 relative z-10">
+                      <div className="w-24 h-24 bg-white/5 rounded-[32px] flex items-center justify-center border border-white/5 shadow-2xl">
+                        <FileIcon file={previewFile} />
+                      </div>
+                      <div className="text-center">
+                        <p className="text-white font-medium">No Live Preview</p>
+                        <p className="text-xs text-gray-500 mt-1">Download to view this file type</p>
+                        <button onClick={() => handleDownload(previewFile)}
+                          className="mt-6 px-6 py-2.5 bg-purple-600 text-white rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-purple-500 transition-all">
+                          Download Now
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+        {/* Download Options Modal */}
+        <AnimatePresence>
+          {showDownloadModal && downloadingFile && (
             <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="w-[90vw] sm:max-w-sm glass-card rounded-3xl p-6 border border-white/10 shadow-2xl"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-purple-500/20 flex items-center justify-center mb-4 mx-auto">
-                <Download className="w-6 h-6 text-purple-400" />
-              </div>
-              <h3 className="text-white font-bold text-lg text-center mb-1">Name your ZIP file</h3>
-              <p className="text-gray-400 text-sm text-center mb-5">
-                {selected.size} item{selected.size !== 1 ? 's' : ''} selected
-              </p>
-              <div className="relative mb-5">
-                <input
-                  ref={zipNameRef}
-                  type="text"
-                  value={zipName}
-                  onChange={e => setZipName(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && confirmBulkDownload()}
-                  placeholder="Enter ZIP file name..."
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 transition-all pr-16"
-                />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 text-sm">.zip</span>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setZipNameModal(false)}
-                  className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 rounded-2xl font-medium transition-all active:scale-95"
-                >
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14, ease: 'easeOut' }}
+              className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+              onClick={() => setShowDownloadModal(false)}>
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                onClick={(e) => e.stopPropagation()}
+                className="glass-card w-[90vw] sm:max-w-sm p-6 rounded-3xl shadow-2xl border border-white/10">
+                <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
+                  <Download className="w-5 h-5 text-purple-400" /> Download Options
+                </h3>
+                <p className="text-sm text-gray-400 mb-6">Choose format for <b>{downloadingFile.name}</b></p>
+
+                <div className="grid gap-3">
+                  <button onClick={() => handleDownload(downloadingFile, 'pdf')}
+                    className="flex items-center justify-between p-4 bg-white/5 border border-white/10 rounded-2xl hover:bg-purple-500/10 hover:border-purple-500/30 transition-all group text-left">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 bg-red-500/20 rounded-lg text-red-400 group-hover:scale-110 transition-transform">
+                        <FileText className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-white font-medium text-sm">PDF Document</p>
+                        <p className="text-[10px] text-gray-500">Best for sharing & printing</p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-purple-400 transition-colors" />
+                  </button>
+
+                  <button onClick={() => handleDownload(downloadingFile, downloadingFile.mimeType.startsWith('application/vnd.google-apps.') ? 'docx' : 'original')}
+                    className="flex items-center justify-between p-4 bg-white/5 border border-white/10 rounded-2xl hover:bg-blue-500/10 hover:border-blue-500/30 transition-all group text-left">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 bg-blue-500/20 rounded-lg text-blue-400 group-hover:scale-110 transition-transform">
+                        <File className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-white font-medium text-sm">Word Document (.docx)</p>
+                        <p className="text-[10px] text-gray-500">Best for editing</p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-blue-400 transition-colors" />
+                  </button>
+                </div>
+
+                <button onClick={() => setShowDownloadModal(false)}
+                  className="w-full mt-6 py-2 text-sm text-gray-500 hover:text-white transition-colors">
                   Cancel
                 </button>
-                <button
-                  onClick={confirmBulkDownload}
-                  className="flex-1 px-4 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl font-bold transition-all active:scale-95"
-                >
-                  Download
-                </button>
-              </div>
+              </motion.div>
             </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-      {/* Download Status Overlay - Android only */}
-      <AnimatePresence>
-        {downloadStatus.show && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-xl p-6"
-            onClick={() => downloadStatus.status !== 'loading' && setDownloadStatus(s => ({ ...s, show: false }))}
-          >
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.8, opacity: 0, y: 20 }}
-              transition={{ type: 'spring', damping: 20, stiffness: 300 }}
-              className="glass-card w-[85vw] sm:max-w-xs rounded-[32px] p-8 flex flex-col items-center gap-5 shadow-[0_0_80px_rgba(0,0,0,0.6)] border border-white/10"
-              onClick={e => e.stopPropagation()}
-            >
-              {/* Icon */}
-              <div className="relative">
-                {downloadStatus.status === 'loading' && (
-                  <motion.div
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-                    className="w-20 h-20 rounded-full border-4 border-purple-500/20 border-t-purple-500"
-                  />
-                )}
-                {downloadStatus.status === 'success' && (
-                  <motion.div
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: 'spring', damping: 15, stiffness: 300 }}
-                    className="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-500/30 to-green-500/20 border-2 border-emerald-500/50 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.3)]"
-                  >
-                    <motion.svg
-                      initial={{ pathLength: 0 }}
-                      animate={{ pathLength: 1 }}
-                      transition={{ duration: 0.4, delay: 0.1 }}
-                      className="w-10 h-10 text-emerald-400"
-                      fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}
+          )}
+        </AnimatePresence>
+
+        {/* Floating Action Bar */}
+        <AnimatePresence>
+          {selected.size > 0 && (
+            <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+              className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] glass-card px-6 py-4 rounded-full shadow-[0_20px_50px_rgba(0,0,0,0.5)] border border-white/20 flex items-center gap-6">
+              <span className="text-white font-medium text-sm whitespace-nowrap">
+                <span className="text-purple-400 font-bold">{selected.size}</span> selected
+              </span>
+              <div className="w-px h-6 bg-white/20" />
+              <button onClick={handleBulkDownload} className="flex items-center gap-2 text-white hover:text-purple-400 transition-colors whitespace-nowrap">
+                <Download className="w-5 h-5" />
+                <span className="text-sm font-medium">Download All</span>
+              </button>
+              <button onClick={() => setSelected(new Set())} className="flex items-center gap-2 text-gray-400 hover:text-red-400 transition-colors ml-2" title="Clear selection">
+                <X className="w-5 h-5" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Toasts - Centered at top of screen below header */}
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[300] flex flex-col gap-3 pointer-events-none w-[90vw] max-w-sm">
+          <AnimatePresence>
+            {toasts.map(t => (
+              <motion.div key={t.id}
+                initial={{ y: -40, opacity: 0, scale: 0.9 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: -40, opacity: 0, scale: 0.9 }}
+                transition={{ type: "spring", stiffness: 350, damping: 25 }}
+                className={`pointer-events-auto px-5 py-3.5 rounded-[20px] shadow-2xl backdrop-blur-xl border flex items-center gap-4 min-w-[280px] max-w-sm relative overflow-hidden group
+                ${t.type === 'success' ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400 shadow-emerald-500/20' :
+                    'bg-rose-500/15 border-rose-500/30 text-rose-400 shadow-rose-500/20'}`}>
+
+                <div className={`flex-shrink-0 w-10 h-10 rounded-xl flex items-center justify-center border shadow-inner
+                ${t.type === 'success' ? 'bg-emerald-500/20 border-emerald-500/30' : 'bg-rose-500/20 border-rose-500/30'}`}>
+                  {t.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <p className="text-[11px] font-bold tracking-wider leading-tight mb-0.5 uppercase opacity-60">
+                    {t.type}
+                  </p>
+                  <p className="text-sm font-medium text-white/90 truncate">{t.msg}</p>
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+
+        {/* Download Progress Overlay */}
+        <AnimatePresence>
+          {downloadProgress !== null && (
+            <div className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-black/70 backdrop-blur-sm">
+              <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.85, opacity: 0 }}
+                className="glass-card p-8 rounded-3xl w-[85vw] sm:max-w-xs text-center border border-white/20 shadow-2xl relative overflow-hidden">
+
+                {/* Static Premium Green Active Badge on Top Right */}
+                <div className="absolute top-4 right-4 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-semibold tracking-wide">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <span>Active</span>
+                </div>
+
+                {/* Circular Progress */}
+                <div className="relative w-24 h-24 mx-auto mb-6 mt-2">
+                  <svg viewBox="0 0 96 96" className="w-full h-full -rotate-90">
+                    <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
+                    <motion.circle
+                      cx="48" cy="48" r="40"
+                      fill="none"
+                      stroke="url(#dlGradUser)"
+                      strokeWidth="8"
+                      strokeLinecap="round"
+                      strokeDasharray={251}
+                      animate={{
+                        strokeDashoffset: 251 - (251 * (downloadProgress === -1 ? Math.round(fakeProgress) : downloadProgress)) / 100
+                      }}
+                      transition={{ duration: 0.3, ease: "easeOut" }}
+                      style={{ originX: '50%', originY: '50%' }}
+                    />
+                    <defs>
+                      <linearGradient id="dlGradUser" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#06b6d4" />
+                        <stop offset="100%" stopColor="#3b82f6" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <motion.span
+                      key={downloadProgress === -1 ? 'fake' : 'real'}
+                      initial={{ scale: 0.8, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      className="text-xl font-bold text-white tabular-nums"
                     >
-                      <motion.path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </motion.svg>
-                  </motion.div>
-                )}
-                {downloadStatus.status === 'error' && (
+                      {downloadProgress === -1
+                        ? `${Math.round(fakeProgress)}%`
+                        : `${downloadProgress}%`
+                      }
+                    </motion.span>
+                  </div>
+                </div>
+
+                <h3 className="text-lg font-bold text-white mb-1">
+                  {downloadProgress === -1
+                    ? (fakeProgress < 35 ? 'Preparing...' : `Downloading ${Math.round(fakeProgress)}%`)
+                    : downloadProgress === 100
+                      ? '100% Complete!'
+                      : `Downloading ${downloadProgress}%`}
+                </h3>
+                <p className="text-xs text-gray-400 leading-relaxed">
+                  {downloadProgress === -1
+                    ? (fakeProgress < 35 ? 'Zipping & preparing your files, please wait' : 'Transferring file data...')
+                    : downloadProgress === 100
+                      ? 'File downloaded successfully'
+                      : 'Downloading your files...'}
+                </p>
+
+                {/* Progress bar */}
+                <div className="mt-6 h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
                   <motion.div
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: 'spring', damping: 15, stiffness: 300 }}
-                    className="w-20 h-20 rounded-full bg-red-500/20 border-2 border-red-500/40 flex items-center justify-center shadow-[0_0_30px_rgba(239,68,68,0.2)]"
+                    className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full"
+                    animate={{ width: `${downloadProgress === -1 ? Math.round(fakeProgress) : downloadProgress}%` }}
+                    transition={{ duration: 0.3, ease: "easeOut" }}
+                  />
+                </div>
+
+                {/* Reassurance Note */}
+                <p className="mt-5 text-[11px] text-gray-400/80 bg-white/5 py-2 px-3 rounded-xl border border-white/5 leading-snug">
+                  ⚡ Large ZIPs take a moment to compress on cloud. Please keep app open.
+                </p>
+
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* ZIP Name Modal */}
+        <AnimatePresence>
+          {zipNameModal && (
+            <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-xl px-4">
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0, y: 20 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.9, opacity: 0, y: 20 }}
+                className="w-[90vw] sm:max-w-sm glass-card rounded-3xl p-6 border border-white/10 shadow-2xl"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-purple-500/20 flex items-center justify-center mb-4 mx-auto">
+                  <Download className="w-6 h-6 text-purple-400" />
+                </div>
+                <h3 className="text-white font-bold text-lg text-center mb-1">Name your ZIP file</h3>
+                <p className="text-gray-400 text-sm text-center mb-5">
+                  {selected.size} item{selected.size !== 1 ? 's' : ''} selected
+                </p>
+                <div className="relative mb-5">
+                  <input
+                    ref={zipNameRef}
+                    type="text"
+                    value={zipName}
+                    onChange={e => setZipName(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && confirmBulkDownload()}
+                    placeholder="Enter ZIP file name..."
+                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 transition-all pr-16"
+                  />
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 text-sm">.zip</span>
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setZipNameModal(false)}
+                    className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 rounded-2xl font-medium transition-all active:scale-95"
                   >
-                    <X className="w-10 h-10 text-red-400" />
-                  </motion.div>
-                )}
-              </div>
+                    Cancel
+                  </button>
+                  <button
+                    onClick={confirmBulkDownload}
+                    className="flex-1 px-4 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl font-bold transition-all active:scale-95"
+                  >
+                    Download
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+        {/* Download Status Overlay - Android only */}
+        <AnimatePresence>
+          {downloadStatus.show && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-xl p-6"
+              onClick={() => downloadStatus.status !== 'loading' && setDownloadStatus(s => ({ ...s, show: false }))}
+            >
+              <motion.div
+                initial={{ scale: 0.8, opacity: 0, y: 20 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.8, opacity: 0, y: 20 }}
+                transition={{ type: 'spring', damping: 20, stiffness: 300 }}
+                className="glass-card w-[85vw] sm:max-w-xs rounded-[32px] p-8 flex flex-col items-center gap-5 shadow-[0_0_80px_rgba(0,0,0,0.6)] border border-white/10"
+                onClick={e => e.stopPropagation()}
+              >
+                {/* Icon */}
+                <div className="relative">
+                  {downloadStatus.status === 'loading' && (
+                    <motion.div
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+                      className="w-20 h-20 rounded-full border-4 border-purple-500/20 border-t-purple-500"
+                    />
+                  )}
+                  {downloadStatus.status === 'success' && (
+                    <motion.div
+                      initial={{ scale: 0 }}
+                      animate={{ scale: 1 }}
+                      transition={{ type: 'spring', damping: 15, stiffness: 300 }}
+                      className="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-500/30 to-green-500/20 border-2 border-emerald-500/50 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.3)]"
+                    >
+                      <motion.svg
+                        initial={{ pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={{ duration: 0.4, delay: 0.1 }}
+                        className="w-10 h-10 text-emerald-400"
+                        fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}
+                      >
+                        <motion.path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </motion.svg>
+                    </motion.div>
+                  )}
+                  {downloadStatus.status === 'error' && (
+                    <motion.div
+                      initial={{ scale: 0 }}
+                      animate={{ scale: 1 }}
+                      transition={{ type: 'spring', damping: 15, stiffness: 300 }}
+                      className="w-20 h-20 rounded-full bg-red-500/20 border-2 border-red-500/40 flex items-center justify-center shadow-[0_0_30px_rgba(239,68,68,0.2)]"
+                    >
+                      <X className="w-10 h-10 text-red-400" />
+                    </motion.div>
+                  )}
+                </div>
 
-              {/* Text */}
-              <div className="text-center">
-                <p className="text-white font-bold text-lg mb-1">
-                  {downloadStatus.status === 'loading' && 'Downloading...'}
-                  {downloadStatus.status === 'success' && 'Download Complete!'}
-                  {downloadStatus.status === 'error' && 'Download Failed'}
-                </p>
-                <p className="text-gray-400 text-sm truncate max-w-[200px]">
-                  {downloadStatus.fileName}
-                </p>
-                {downloadStatus.status === 'loading' && (
-                  <p className="text-purple-400 text-xs mt-2 animate-pulse">Please wait...</p>
-                )}
-                {downloadStatus.status === 'success' && (
-                  <p className="text-emerald-400 text-xs mt-2">Saved to your Downloads folder</p>
-                )}
-                {downloadStatus.status === 'error' && (
-                  <p className="text-red-400 text-xs mt-2">Please try again</p>
-                )}
-              </div>
+                {/* Text */}
+                <div className="text-center">
+                  <p className="text-white font-bold text-lg mb-1">
+                    {downloadStatus.status === 'loading' && 'Downloading...'}
+                    {downloadStatus.status === 'success' && 'Download Complete!'}
+                    {downloadStatus.status === 'error' && 'Download Failed'}
+                  </p>
+                  <p className="text-gray-400 text-sm truncate max-w-[200px]">
+                    {downloadStatus.fileName}
+                  </p>
+                  {downloadStatus.status === 'loading' && (
+                    <p className="text-purple-400 text-xs mt-2 animate-pulse">Please wait...</p>
+                  )}
+                  {downloadStatus.status === 'success' && (
+                    <p className="text-emerald-400 text-xs mt-2">Saved to your Downloads folder</p>
+                  )}
+                  {downloadStatus.status === 'error' && (
+                    <p className="text-red-400 text-xs mt-2">Please try again</p>
+                  )}
+                </div>
 
-              {/* Close button - only when done */}
-              {downloadStatus.status !== 'loading' && (
-                <motion.button
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  onClick={() => setDownloadStatus(s => ({ ...s, show: false }))}
-                  className="px-8 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full text-sm font-medium transition-all active:scale-95"
-                >
-                  Close
-                </motion.button>
-              )}
+                {/* Close button - only when done */}
+                {downloadStatus.status !== 'loading' && (
+                  <motion.button
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    onClick={() => setDownloadStatus(s => ({ ...s, show: false }))}
+                    className="px-8 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full text-sm font-medium transition-all active:scale-95"
+                  >
+                    Close
+                  </motion.button>
+                )}
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>
 
-      {/* Move Modal */}
-      <MoveFilesModal
-        show={showMoveModal}
-        onClose={() => { setShowMoveModal(false); setMovingIds([]); }}
-        onMove={handleMove}
-        currentFolderId={currentFolder.id}
-        filesToMove={files.filter(f => movingIds.includes(f.id))}
-        actionLoading={actionLoading}
-        initialPath={path}
-      />
+        {/* Move Modal */}
+        <MoveFilesModal
+          show={showMoveModal}
+          onClose={() => { setShowMoveModal(false); setMovingIds([]); }}
+          onMove={handleMove}
+          currentFolderId={currentFolder.id}
+          filesToMove={files.filter(f => movingIds.includes(f.id))}
+          actionLoading={actionLoading}
+          initialPath={path}
+        />
 
-    </motion.div>
+      </motion.div>
     </>
   );
 }
@@ -1552,7 +1564,7 @@ function MoveFilesModal({ show, onClose, onMove, currentFolderId, filesToMove, a
   useEffect(() => {
     if (show) {
       let startPath = initialPath && initialPath.length > 0 ? initialPath : [{ id: ROOT_ID, name: 'Root' }];
-      
+
       // If the first file to move is a folder that matches the last item in startPath,
       // it means we are moving the folder we are currently inside of!
       // Its actual parent is startPath.slice(0, -1)!
@@ -1562,7 +1574,7 @@ function MoveFilesModal({ show, onClose, onMove, currentFolderId, filesToMove, a
           startPath = startPath.slice(0, -1);
         }
       }
-      
+
       setCurrentPath(startPath);
     }
   }, [show, initialPath, filesToMove]);
@@ -1571,7 +1583,7 @@ function MoveFilesModal({ show, onClose, onMove, currentFolderId, filesToMove, a
     setLoading(true);
     try {
       const res = await api.get(`/files?parentId=${parentId}`);
-      setFolders(res.data.filter((f: any) => 
+      setFolders(res.data.filter((f: any) =>
         (f.mimeType === 'application/vnd.google-apps.folder' || f.type === 'application/vnd.google-apps.folder') &&
         !filesToMove.some((m: any) => m.id === f.id)
       ));
