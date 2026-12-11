@@ -1152,9 +1152,18 @@ export default function UserFilesPage() {
                     className="max-h-full w-full relative z-10 shadow-2xl" 
                     src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`} />
                 ) : (previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) ? (
-                  <iframe
-                    src={`https://docs.google.com/gview?url=${encodeURIComponent(`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${previewVersion}`)}&embedded=true`}
-                    className="w-full h-full border-none relative z-10 bg-white" />
+                  (() => {
+                    const directPdfUrl = `${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${previewVersion}`;
+                    const isMobileOrNative = Capacitor.isNativePlatform() || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+                    const iframeSrc = isMobileOrNative
+                      ? `https://docs.google.com/gview?url=${encodeURIComponent(directPdfUrl)}&embedded=true`
+                      : directPdfUrl;
+                    return (
+                      <iframe
+                        src={iframeSrc}
+                        className="w-full h-full border-none relative z-10 bg-white" />
+                    );
+                  })()
                 ) : (
                   <div className="flex flex-col items-center gap-6 text-gray-500 relative z-10">
                     <div className="w-24 h-24 bg-white/5 rounded-[32px] flex items-center justify-center border border-white/5 shadow-2xl">
