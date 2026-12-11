@@ -210,6 +210,7 @@ function AdminFilesContent() {
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [previewToken, setPreviewToken] = useState<string>('');
   const [previewVersion, setPreviewVersion] = useState<number>(0);
+  const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [fakeProgress, setFakeProgress] = useState(0);
@@ -632,6 +633,7 @@ function AdminFilesContent() {
         const res = await api.post('/files/download-token', { fileId: file.id });
         setPreviewToken(res.data.downloadToken);
         setPreviewVersion(Date.now());
+        setPreviewLoading(true);
         setPreviewFile(file);
         window.history.pushState({ modal: 'preview' }, '');
       } catch (e) {
@@ -2224,15 +2226,27 @@ function AdminFilesContent() {
                     <div className="w-64 h-64 bg-purple-500/30 rounded-full blur-[100px]" />
                   </div>
 
+                  {previewLoading && (isImage(previewFile) || isVideo(previewFile) || previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) && (
+                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0c0a18]/90 backdrop-blur-sm">
+                      <Loader2 className="w-9 h-9 text-purple-400 animate-spin" />
+                      <p className="text-sm font-medium text-white">Loading preview...</p>
+                      <p className="text-xs text-gray-400 max-w-xs truncate px-4">{previewFile.name}</p>
+                    </div>
+                  )}
+
                   {isImage(previewFile) ? (
                     <img
                       src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`}
                       alt={previewFile.name}
-                      className="max-h-full max-w-full object-contain shadow-2xl relative z-10" />
+                      onLoad={() => setPreviewLoading(false)}
+                      onError={() => setPreviewLoading(false)}
+                      className={`max-h-full max-w-full object-contain shadow-2xl relative z-10 transition-opacity duration-200 ${previewLoading ? 'opacity-0' : 'opacity-100'}`} />
                   ) : isVideo(previewFile) ? (
                     <video
                       controls
                       autoPlay
+                      onLoadedData={() => setPreviewLoading(false)}
+                      onError={() => setPreviewLoading(false)}
                       className="max-h-full w-full relative z-10 shadow-2xl"
                       src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`} />
                   ) : (previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) ? (
@@ -2245,7 +2259,9 @@ function AdminFilesContent() {
                       return (
                         <iframe
                           src={iframeSrc}
-                          className="w-full h-full border-none relative z-10 bg-white" />
+                          onLoad={() => setPreviewLoading(false)}
+                          onError={() => setPreviewLoading(false)}
+                          className={`w-full h-full border-none relative z-10 transition-opacity duration-200 ${previewLoading ? 'opacity-0 bg-transparent' : 'opacity-100 bg-white'}`} />
                       );
                     })()
                   ) : (

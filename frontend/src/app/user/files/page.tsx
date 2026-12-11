@@ -60,6 +60,7 @@ export default function UserFilesPage() {
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [previewToken, setPreviewToken] = useState<string>('');
   const [previewVersion, setPreviewVersion] = useState<number>(0);
+  const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const breadcrumbRef = useRef<HTMLDivElement>(null);
 
@@ -792,6 +793,7 @@ export default function UserFilesPage() {
           const res = await api.post('/files/download-token', { fileId: file.id });
           setPreviewToken(res.data.downloadToken);
           setPreviewVersion(Date.now());
+          setPreviewLoading(true);
           setPreviewFile(file);
         } catch (e) {
           addToast('Failed to load preview', 'error');
@@ -1139,16 +1141,28 @@ export default function UserFilesPage() {
                 <div className="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none">
                   <div className="w-64 h-64 bg-purple-500/30 rounded-full blur-[100px]" />
                 </div>
+
+                {previewLoading && (isImage(previewFile) || isVideo(previewFile) || previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) && (
+                  <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0c0a18]/90 backdrop-blur-sm">
+                    <Loader2 className="w-9 h-9 text-purple-400 animate-spin" />
+                    <p className="text-sm font-medium text-white">Loading preview...</p>
+                    <p className="text-xs text-gray-400 max-w-xs truncate px-4">{previewFile.name}</p>
+                  </div>
+                )}
                 
                 {isImage(previewFile) ? (
                   <img 
                     src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`}
-                    alt={previewFile.name} 
-                    className="max-h-full max-w-full object-contain shadow-2xl relative z-10" />
+                    alt={previewFile.name}
+                    onLoad={() => setPreviewLoading(false)}
+                    onError={() => setPreviewLoading(false)}
+                    className={`max-h-full max-w-full object-contain shadow-2xl relative z-10 transition-opacity duration-200 ${previewLoading ? 'opacity-0' : 'opacity-100'}`} />
                 ) : isVideo(previewFile) ? (
                   <video 
                     controls 
-                    autoPlay 
+                    autoPlay
+                    onLoadedData={() => setPreviewLoading(false)}
+                    onError={() => setPreviewLoading(false)}
                     className="max-h-full w-full relative z-10 shadow-2xl" 
                     src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`} />
                 ) : (previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) ? (
@@ -1161,7 +1175,9 @@ export default function UserFilesPage() {
                     return (
                       <iframe
                         src={iframeSrc}
-                        className="w-full h-full border-none relative z-10 bg-white" />
+                        onLoad={() => setPreviewLoading(false)}
+                        onError={() => setPreviewLoading(false)}
+                        className={`w-full h-full border-none relative z-10 transition-opacity duration-200 ${previewLoading ? 'opacity-0 bg-transparent' : 'opacity-100 bg-white'}`} />
                     );
                   })()
                 ) : (
