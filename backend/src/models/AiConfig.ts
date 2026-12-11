@@ -64,7 +64,7 @@ const aiConfigSchema = new Schema<IAiConfig>(
     },
     nvidiaModel: {
       type: String,
-      default: 'nvidia/nemotron-3-super-120b-a12b',
+      default: 'nvidia/nemotron-3.5-lightning-30b-a3b',
     },
     // Test metadata
     lastTestedAt: {

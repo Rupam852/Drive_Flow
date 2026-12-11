@@ -54,6 +54,13 @@ const getOrCreateAiConfig = async () => {
     modified = true;
   }
 
+  // Auto-migrate deprecated / EOL NVIDIA models to verified working default
+  const deprecatedNvidiaModels = ['nvidia/nemotron-3-super-120b-a12b', 'openai/gpt-oss-20b'];
+  if (!doc.nvidiaModel || deprecatedNvidiaModels.includes(doc.nvidiaModel)) {
+    doc.nvidiaModel = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+    modified = true;
+  }
+
   // If database key is empty, populate from process.env if available
   if (!doc.geminiApiKey && process.env.GEMINI_API_KEY) {
     doc.geminiApiKey = process.env.GEMINI_API_KEY;
@@ -90,7 +97,7 @@ export const getAiConfig = async (_req: Request, res: Response) => {
       hasNvidiaKey: !!config.nvidiaApiKey,
       maskedNvidiaKey: maskApiKey(config.nvidiaApiKey || ''),
       enableNvidiaFallback: config.enableNvidiaFallback === true,
-      nvidiaModel: config.nvidiaModel || 'nvidia/nemotron-3-super-120b-a12b',
+      nvidiaModel: config.nvidiaModel || 'nvidia/nemotron-3.5-lightning-30b-a3b',
       // Test metadata
       lastTestedAt: config.lastTestedAt,
       lastTestStatus: config.lastTestStatus,
@@ -208,7 +215,7 @@ export const testAiConnection = async (req: Request, res: Response) => {
 
     // ── 2. Test NVIDIA fallback model (if configured) ────────────────────────
     if (config.enableNvidiaFallback && config.nvidiaApiKey) {
-      const nvModel = config.nvidiaModel || 'nvidia/nemotron-3-super-120b-a12b';
+      const nvModel = config.nvidiaModel || 'nvidia/nemotron-3.5-lightning-30b-a3b';
       const nvStart = Date.now();
       try {
         const nvRes = await axios.post('https://integrate.api.nvidia.com/v1/chat/completions',
@@ -513,7 +520,7 @@ STRICT ANTI-SPAM & REFINEMENT RULES:
     // ── NVIDIA NIM Fallback ───────────────────────────────────────────────
     // If ALL Gemini models failed, try NVIDIA NIM as last resort
     if (!successfulResult && config.enableNvidiaFallback && config.nvidiaApiKey) {
-      const nvidiaModel = config.nvidiaModel || 'nvidia/nemotron-3-super-120b-a12b';
+      const nvidiaModel = config.nvidiaModel || 'nvidia/nemotron-3.5-lightning-30b-a3b';
       console.log(`[AI Assist] All Gemini models failed. Trying NVIDIA fallback: ${nvidiaModel}`);
 
       try {

@@ -209,37 +209,47 @@ const ALL_MODELS: ModelOption[] = [
     description: 'Automatically points to Google’s most powerful pro-tier intelligence model.',
   },
 
-  // ── NVIDIA NIM Models ──
-  {
-    id: 'nvidia/nemotron-3-super-120b-a12b',
-    name: 'Nemotron 3 Super 120B',
-    series: 'NVIDIA NIM',
-    badge: '⚡ 3.2s Fast Failover',
-    badgeColor: 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30',
-    speed: 'Ultra Fast',
-    contextWindow: '128K Context',
-    description: 'Enterprise 120B parameter model hosted on NVIDIA high-speed GPU clusters for zero-downtime failover.',
-    isRecommended: true,
-  },
-  {
-    id: 'openai/gpt-oss-20b',
-    name: 'GPT OSS 20B',
-    series: 'NVIDIA NIM',
-    badge: '5.9s Latency',
-    badgeColor: 'bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-500/30',
-    speed: 'Fast',
-    contextWindow: '32K Context',
-    description: 'High efficiency open weights model running on NVIDIA NIM inference microservice.',
-  },
+  // ── NVIDIA NIM Models (Verified Active) ──
   {
     id: 'nvidia/nemotron-3.5-lightning-30b-a3b',
     name: 'Nemotron 3.5 Lightning 30B',
     series: 'NVIDIA NIM',
-    badge: '7.4s Latency',
-    badgeColor: 'bg-slate-100 dark:bg-slate-500/20 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-500/30',
-    speed: 'Balanced',
+    badge: '⚡ Verified Fast Failover',
+    badgeColor: 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30',
+    speed: 'Ultra Fast',
+    contextWindow: '128K Context',
+    description: 'High-speed 30B MoE model on NVIDIA NIM for reliable, low-latency failover.',
+    isRecommended: true,
+  },
+  {
+    id: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    name: 'Nemotron 3.5 Super 120B',
+    series: 'NVIDIA NIM',
+    badge: '120B Flagship',
+    badgeColor: 'bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-500/30',
+    speed: 'Fast',
+    contextWindow: '128K Context',
+    description: 'Next-gen 120B parameter Nemotron 3.5 model replacing retired Nemotron 3 Super.',
+  },
+  {
+    id: 'nvidia/nemotron-3.5-bolt-e4b',
+    name: 'Nemotron 3.5 Bolt',
+    series: 'NVIDIA NIM',
+    badge: 'Lightweight',
+    badgeColor: 'bg-cyan-100 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-500/30',
+    speed: 'Ultra Fast',
     contextWindow: '64K Context',
-    description: 'Cost-optimized 30B failover backup model for extreme redundancy.',
+    description: 'Ultra-lightweight instant response model on NVIDIA NIM for quick tasks.',
+  },
+  {
+    id: 'nvidia/nemotron-3-ultra-550b-a55b',
+    name: 'Nemotron 3 Ultra 550B',
+    series: 'NVIDIA NIM',
+    badge: '550B Reasoning',
+    badgeColor: 'bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-500/30',
+    speed: 'Balanced',
+    contextWindow: '128K Context',
+    description: 'Massive 550B parameter reasoning model for complex writing and analysis.',
   },
 ];
 
@@ -263,7 +273,7 @@ export default function AdminAiConfigPage() {
   const [hasNvidiaKey, setHasNvidiaKey] = useState(false);
   const [showNvidiaKey, setShowNvidiaKey] = useState(false);
   const [enableNvidia, setEnableNvidia] = useState(false);
-  const [nvidiaModel, setNvidiaModel] = useState('nvidia/nemotron-3-super-120b-a12b');
+  const [nvidiaModel, setNvidiaModel] = useState('nvidia/nemotron-3.5-lightning-30b-a3b');
 
   // ── Diagnostics / Status ──
   const [lastTestedAt, setLastTestedAt] = useState<string | null>(null);
