@@ -1009,13 +1009,11 @@ export default function UserFilesPage() {
                       </td>
                       <td className="px-4 py-3 text-gray-400 text-sm font-medium whitespace-nowrap">{fmt(file.size, isFolder(file))}</td>
                       <td className="px-6 py-4 text-right">
-                        {!(currentFolder.id === ROOT_ID && isFolder(file)) && (
-                          <button onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
-                            onPointerDown={(e) => e.stopPropagation()}
-                            className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
-                            <Download className="w-5 h-5" />
-                          </button>
-                        )}
+                        <button onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
+                          <Download className="w-5 h-5" />
+                        </button>
                       </td>
                     </motion.tr>
                   ))}

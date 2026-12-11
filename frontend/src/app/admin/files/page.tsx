@@ -1979,13 +1979,11 @@ function AdminFilesContent() {
                       <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm hidden md:table-cell whitespace-nowrap">{new Date(file.modifiedTime).toLocaleDateString()}</td>
                       <td className="px-2 sm:px-4 py-3">
                         <div className="flex items-center gap-2 sm:gap-3 transition-opacity">
-                          {!(currentFolder.id === ROOT_ID && isFolder(file)) && (
-                            <button onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
-                              onPointerDown={(e) => e.stopPropagation()} title="Download"
-                              className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
-                              <Download className="w-4 h-4" />
-                            </button>
-                          )}
+                          <button onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
+                            onPointerDown={(e) => e.stopPropagation()} title="Download"
+                            className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
+                            <Download className="w-4 h-4" />
+                          </button>
                           <button onClick={(e) => { e.stopPropagation(); setRenaming(file); setNewName(file.name); }}
                             onPointerDown={(e) => e.stopPropagation()} title="Rename"
                             className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
@@ -2084,10 +2082,8 @@ function AdminFilesContent() {
                   </div>
                   {/* Grid Hover Actions */}
                   <div className="absolute inset-0 bg-black/60 backdrop-blur-sm opacity-0 group-hover:opacity-100 rounded-3xl flex items-center justify-center gap-2 transition-all">
-                    {!(currentFolder.id === ROOT_ID && isFolder(file)) && (
-                      <button onClick={e => { e.stopPropagation(); handleDownload(file); }}
-                        onPointerDown={(e) => e.stopPropagation()} className="p-2 bg-white/10 rounded-lg hover:bg-white/20 text-white" title="Download"><Download className="w-4 h-4" /></button>
-                    )}
+                    <button onClick={e => { e.stopPropagation(); handleDownload(file); }}
+                      onPointerDown={(e) => e.stopPropagation()} className="p-2 bg-white/10 rounded-lg hover:bg-white/20 text-white" title="Download"><Download className="w-4 h-4" /></button>
                     <button onClick={e => { e.stopPropagation(); setRenaming(file); setNewName(file.name); }}
                       onPointerDown={(e) => e.stopPropagation()} className="p-2 bg-white/10 rounded-lg hover:bg-white/20 text-white" title="Rename"><Pencil className="w-4 h-4" /></button>
                     <button onClick={e => { e.stopPropagation(); setMovingIds([file.id]); setShowMoveModal(true); }}
