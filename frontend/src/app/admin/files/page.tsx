@@ -2081,7 +2081,7 @@ function AdminFilesContent() {
                     <p className="text-gray-500 text-[10px]">{fmt(file.size, isFolder(file))}</p>
                   </div>
                   {/* Grid Hover Actions */}
-                  <div className="absolute inset-0 bg-black/60 backdrop-blur-sm opacity-0 group-hover:opacity-100 rounded-3xl flex items-center justify-center gap-2 transition-all">
+                  <div className="absolute inset-0 bg-black/65 backdrop-blur-sm opacity-0 group-hover:opacity-100 rounded-3xl flex flex-wrap items-center justify-center content-center gap-1.5 p-3 transition-all">
                     <button onClick={e => { e.stopPropagation(); handleDownload(file); }}
                       onPointerDown={(e) => e.stopPropagation()} className="p-2 bg-white/10 rounded-lg hover:bg-white/20 text-white" title="Download"><Download className="w-4 h-4" /></button>
                     <button onClick={e => { e.stopPropagation(); setRenaming(file); setNewName(file.name); }}
