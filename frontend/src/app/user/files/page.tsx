@@ -1154,8 +1154,8 @@ export default function UserFilesPage() {
                   {previewLoading && (isImage(previewFile) || isVideo(previewFile) || previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) && (
                     <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0c0a18]/90 backdrop-blur-sm">
                       <Loader2 className="w-9 h-9 text-purple-400 animate-spin" />
-                      <p className="text-sm font-medium text-white">Loading preview...</p>
-                      <p className="text-xs text-gray-400 max-w-xs truncate px-4">{previewFile.name}</p>
+                      <p className="text-sm font-medium !text-white">Loading preview...</p>
+                      <p className="text-xs !text-slate-300 max-w-xs truncate px-4">{previewFile.name}</p>
                     </div>
                   )}
 
