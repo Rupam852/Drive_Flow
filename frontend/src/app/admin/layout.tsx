@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, Users, FolderOpen, LogOut, Menu, X,
-  HardDrive, Smartphone, RefreshCw, Bell, User, Sparkles,
+  HardDrive, Smartphone, RefreshCw, Bell, User, Sparkles, Settings,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
@@ -15,6 +15,12 @@ import AndroidAppModal from '@/components/AndroidAppModal';
 import ThemeToggle from '@/components/ThemeToggle';
 import AppUpdaterModal from '@/components/AppUpdaterModal';
 import { useAppUpdater } from '@/hooks/useAppUpdater';
+import {
+  UserPreferences,
+  getStoredPreferences,
+  applyPreferencesToDom,
+  syncPreferencesFromServer,
+} from '@/lib/userPreferences';
 
 const navItems = [
   { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
@@ -23,6 +29,7 @@ const navItems = [
   { label: 'Notifications', href: '/admin/notifications', icon: Bell },
   { label: 'AI Settings', href: '/admin/ai-config', icon: Sparkles },
   { label: 'Profile', href: '/admin/profile', icon: User },
+  { label: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -33,6 +40,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [mounted, setMounted] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isSessionExpired, setIsSessionExpired] = useState(false);
+  const [prefs, setPrefs] = useState<UserPreferences>(() => getStoredPreferences('admin'));
 
   const {
     currentVersion,
@@ -136,6 +144,35 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   };
 
   useInactivityTimeout('admin', handleLogout);
+
+  // Sync admin preferences (Mobile Dock, Stay Logged In, Liquid Glass Theme) across Web & App
+  useEffect(() => {
+    const initial = getStoredPreferences('admin');
+    setPrefs(initial);
+    applyPreferencesToDom(initial);
+    syncPreferencesFromServer('admin').then(setPrefs);
+
+    const onPrefsUpdated = (e: Event) => {
+      const custom = e as CustomEvent<{ role: 'user' | 'admin'; prefs: UserPreferences }>;
+      if (custom.detail?.role === 'admin' && custom.detail?.prefs) {
+        setPrefs(custom.detail.prefs);
+      }
+    };
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncPreferencesFromServer('admin').then(setPrefs);
+      }
+    };
+
+    window.addEventListener('driveflow:prefs-updated', onPrefsUpdated);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('driveflow:prefs-updated', onPrefsUpdated);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, []);
 
   // While mounting or verifying, show a stable loading screen
   if (!mounted || !authorized) {
@@ -326,7 +363,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-6 lg:pb-6">
+        <main className={`flex-1 overflow-y-auto p-4 lg:p-6 ${prefs.floatingDockEnabled ? 'pb-24 lg:pb-6' : ''}`}>
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -337,7 +374,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </main>
       </div>
 
-      {/* Mobile Floating Liquid Glass Pill Dock */}
+      {/* Mobile Floating Liquid Glass Pill Dock (Controlled by Settings Toggle - Default OFF) */}
+      {prefs.floatingDockEnabled && (
       <nav
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-3 left-3 right-3 z-20 glass-card rounded-2xl px-1.5 py-1.5 flex items-center justify-around shadow-2xl"
@@ -362,6 +400,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           );
         })}
       </nav>
+      )}
     </div>
   );
 }

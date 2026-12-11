@@ -1,8 +1,12 @@
 import express from 'express';
-import { getUsers, approveUser, rejectUser, pendingUser, deleteUser, sendNotification } from '../controllers/userController';
+import { getUsers, approveUser, rejectUser, pendingUser, deleteUser, sendNotification, getPreferences, updatePreferences } from '../controllers/userController';
 import { protect, admin } from '../middleware/authMiddleware';
 
 const router = express.Router();
+
+// Synced user & admin preferences (available to any logged-in user)
+router.get('/preferences', protect, getPreferences);
+router.patch('/preferences', protect, updatePreferences);
 
 router.get('/', protect, admin, getUsers);
 router.post('/notify', protect, admin, sendNotification);

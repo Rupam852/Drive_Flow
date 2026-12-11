@@ -14,6 +14,11 @@ export interface IUser extends Document {
   lastOtpSentAt?: Date;
   googleId?: string;
   profilePic?: string;
+  preferences?: {
+    floatingDockEnabled: boolean;
+    keepLoggedIn: boolean;
+    glassThemeEnabled: boolean;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,6 +42,11 @@ const userSchema = new Schema<IUser>(
     lastOtpSentAt: { type: Date },
     googleId: { type: String },
     profilePic: { type: String },
+    preferences: {
+      floatingDockEnabled: { type: Boolean, default: false },
+      keepLoggedIn: { type: Boolean, default: false },
+      glassThemeEnabled: { type: Boolean, default: true },
+    },
   },
   { timestamps: true }
 );

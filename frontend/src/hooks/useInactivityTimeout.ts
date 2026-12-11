@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { getStoredPreferences } from '@/lib/userPreferences';
 
 export function isNativeMobileApp(): boolean {
   if (typeof window === 'undefined') return false;
@@ -28,6 +29,9 @@ export function useInactivityTimeout(
     const lastActiveKey = `lastActiveTime_${role}`;
 
     const checkTimeout = () => {
+      // Respect user/admin "Stay Logged In" preference
+      if (getStoredPreferences(role).keepLoggedIn) return false;
+
       const token = localStorage.getItem(tokenKey);
       if (!token) return false;
 
@@ -94,6 +98,8 @@ export function isSessionExpired(role: 'user' | 'admin'): boolean {
   if (typeof window === 'undefined') return false;
   // Android App Safety Guard: NEVER expire session on mobile app
   if (isNativeMobileApp()) return false;
+  // Respect user/admin "Stay Logged In" preference
+  if (getStoredPreferences(role).keepLoggedIn) return false;
 
   const timeoutLimit = role === 'admin' ? 60 * 60 * 1000 : 30 * 60 * 1000;
   const lastActiveKey = `lastActiveTime_${role}`;

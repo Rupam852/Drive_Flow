@@ -179,6 +179,34 @@ a[class*="from-purple-600"] {
   background-size: 200% 100%;
 }
 
+/* ── Classic Solid Mode (When Liquid Glass Theme toggle is OFF) ── */
+.no-glass .glass,
+.no-glass .glass-card,
+.no-glass .soft-glass-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: #13131f !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28) !important;
+}
+.light.no-glass .glass,
+.light.no-glass .glass-card,
+.light.no-glass .soft-glass-card {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+}
+.no-glass .liquid-spotlight:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28) !important;
+  border-color: rgba(139, 92, 246, 0.35) !important;
+}
+.no-glass button.bg-purple-600,
+.no-glass a.bg-purple-600,
+.no-glass button[class*="from-purple-600"],
+.no-glass a[class*="from-purple-600"] {
+  box-shadow: none !important;
+}
+
 .native-touch-active {
   transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.15s ease;
 }

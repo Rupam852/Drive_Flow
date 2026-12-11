@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, FolderOpen, LogOut, Menu, X, HardDrive, User as UserIcon, Smartphone, RefreshCw, Bell } from 'lucide-react';
+import { LayoutDashboard, FolderOpen, LogOut, Menu, X, HardDrive, User as UserIcon, Smartphone, RefreshCw, Bell, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
 import { useInactivityTimeout } from '@/hooks/useInactivityTimeout';
@@ -14,12 +14,19 @@ import NotificationBell from '@/components/NotificationBell';
 import AppUpdaterModal from '@/components/AppUpdaterModal';
 import { useAppUpdater } from '@/hooks/useAppUpdater';
 import { NOTIFICATION_SYNC_EVENT, NotificationSyncPayload } from '@/lib/notificationState';
+import {
+  UserPreferences,
+  getStoredPreferences,
+  applyPreferencesToDom,
+  syncPreferencesFromServer,
+} from '@/lib/userPreferences';
 
 const navItems = [
   { label: 'Dashboard', href: '/user/dashboard', icon: LayoutDashboard },
   { label: 'My Files', href: '/user/files', icon: FolderOpen },
   { label: 'Notifications', href: '/user/notifications', icon: Bell },
   { label: 'Profile', href: '/user/profile', icon: UserIcon },
+  { label: 'Settings', href: '/user/settings', icon: Settings },
 ];
 
 export default function UserLayout({ children }: { children: React.ReactNode }) {
@@ -31,6 +38,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isSessionExpired, setIsSessionExpired] = useState(false);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
+  const [prefs, setPrefs] = useState<UserPreferences>(() => getStoredPreferences('user'));
 
   const {
     currentVersion,
@@ -161,6 +169,35 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
   };
 
   useInactivityTimeout('user', handleLogout);
+
+  // Sync user preferences (Mobile Dock, Stay Logged In, Liquid Glass Theme) across Web & App
+  useEffect(() => {
+    const initial = getStoredPreferences('user');
+    setPrefs(initial);
+    applyPreferencesToDom(initial);
+    syncPreferencesFromServer('user').then(setPrefs);
+
+    const onPrefsUpdated = (e: Event) => {
+      const custom = e as CustomEvent<{ role: 'user' | 'admin'; prefs: UserPreferences }>;
+      if (custom.detail?.role === 'user' && custom.detail?.prefs) {
+        setPrefs(custom.detail.prefs);
+      }
+    };
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncPreferencesFromServer('user').then(setPrefs);
+      }
+    };
+
+    window.addEventListener('driveflow:prefs-updated', onPrefsUpdated);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('driveflow:prefs-updated', onPrefsUpdated);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, []);
 
   // While mounting or verifying, show a stable loading screen
   if (!mounted || !authorized) {
@@ -355,20 +392,21 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-6 lg:pb-6">
+        <main className={`flex-1 overflow-y-auto p-4 lg:p-6 ${prefs.floatingDockEnabled ? 'pb-24 lg:pb-6' : ''}`}>
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
             {children}
           </motion.div>
         </main>
       </div>
 
-      {/* Mobile Floating Liquid Glass Pill Dock */}
+      {/* Mobile Floating Liquid Glass Pill Dock (Controlled by Settings Toggle - Default OFF) */}
+      {prefs.floatingDockEnabled && (
       <nav
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-3 left-3 right-3 z-20 glass-card rounded-2xl px-2 py-1.5 flex items-center justify-around shadow-2xl"
         style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
       >
-        {navItems.map(({ label, href, icon: Icon }) => {
+        {navItems.slice(0, 4).map(({ label, href, icon: Icon }) => {
           const active = pathname === href;
           return (
             <Link
@@ -393,6 +431,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
           );
         })}
       </nav>
+      )}
     </div>
   );
 }

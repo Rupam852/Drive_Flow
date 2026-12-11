@@ -279,3 +279,74 @@ export const sendNotification = async (req: Request, res: Response) => {
   }
 };
 
+const normalizePreferences = (prefs?: {
+  floatingDockEnabled?: boolean;
+  keepLoggedIn?: boolean;
+  glassThemeEnabled?: boolean;
+}) => ({
+  floatingDockEnabled: prefs?.floatingDockEnabled ?? false,
+  keepLoggedIn: prefs?.keepLoggedIn ?? false,
+  glassThemeEnabled: prefs?.glassThemeEnabled ?? true,
+});
+
+// @desc  Get current user's synced UI/session preferences
+// @route GET /api/users/preferences
+export const getPreferences = async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user?._id;
+    if (!userId) {
+      res.status(401).json({ message: 'Not authorized' });
+      return;
+    }
+    const user = await User.findById(userId).select('preferences').lean();
+    if (!user) {
+      res.status(404).json({ message: 'User not found' });
+      return;
+    }
+    res.json(normalizePreferences(user.preferences));
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
+// @desc  Atomically update one or more UI/session preferences (conflict-free Web & App sync)
+// @route PATCH /api/users/preferences
+export const updatePreferences = async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user?._id;
+    if (!userId) {
+      res.status(401).json({ message: 'Not authorized' });
+      return;
+    }
+
+    const allowedKeys = ['floatingDockEnabled', 'keepLoggedIn', 'glassThemeEnabled'] as const;
+    const setFields: Record<string, boolean> = {};
+
+    for (const key of allowedKeys) {
+      if (typeof req.body?.[key] === 'boolean') {
+        setFields[`preferences.${key}`] = req.body[key];
+      }
+    }
+
+    if (Object.keys(setFields).length === 0) {
+      res.status(400).json({ message: 'No valid boolean preference fields provided' });
+      return;
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      userId,
+      { $set: setFields },
+      { new: true, select: 'preferences' }
+    ).lean();
+
+    if (!updated) {
+      res.status(404).json({ message: 'User not found' });
+      return;
+    }
+
+    res.json(normalizePreferences(updated.preferences));
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
