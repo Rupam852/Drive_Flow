@@ -12,7 +12,7 @@ export default {
     // Standard CORS Headers for edge responses
     const corsHeaders = {
       "Access-Control-Allow-Origin": request.headers.get("Origin") || "*",
-      "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
       "Access-Control-Allow-Headers": request.headers.get("Access-Control-Request-Headers") || "Content-Type, Authorization, X-Requested-With, Range",
       "Access-Control-Allow-Credentials": "true",
       "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",

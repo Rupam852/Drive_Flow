@@ -6,6 +6,7 @@ const router = express.Router();
 
 // Synced user & admin preferences (available to any logged-in user)
 router.get('/preferences', protect, getPreferences);
+router.put('/preferences', protect, updatePreferences);
 router.patch('/preferences', protect, updatePreferences);
 
 router.get('/', protect, admin, getUsers);

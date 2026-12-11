@@ -52,7 +52,7 @@ export function saveLocalPreferences(role: 'user' | 'admin', prefs: UserPreferen
 
 export async function syncPreferencesFromServer(role: 'user' | 'admin'): Promise<UserPreferences> {
   try {
-    const res = await api.get('/users/preferences');
+    const res = await api.get('/users/preferences', { timeout: 10000 });
     const normalized: UserPreferences = {
       floatingDockEnabled: !!res.data?.floatingDockEnabled,
       keepLoggedIn: !!res.data?.keepLoggedIn,
@@ -76,7 +76,7 @@ export async function updatePreferenceOnServer(
   saveLocalPreferences(role, optimistic);
 
   try {
-    const res = await api.patch('/users/preferences', partial);
+    const res = await api.put('/users/preferences', partial, { timeout: 10000 });
     const serverPrefs: UserPreferences = {
       floatingDockEnabled: !!res.data?.floatingDockEnabled,
       keepLoggedIn: !!res.data?.keepLoggedIn,
