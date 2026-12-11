@@ -42,34 +42,20 @@ export default {
     const isRangeRequest = !!request.headers.get("Range");
     const isBulkDownload = url.pathname.includes("/bulk-download");
     
-    // Only cache inline media previews (images, pdfs, audio/video thumbnails), not large binary downloads or chunked streams
-    const isPreviewRequest =
+    // Cache only non-auth read-only endpoints (stats & ping); bypass edge cache for file previews so edited files always load fresh
+    const isCacheableGet =
       request.method === "GET" &&
       !isRangeRequest &&
       !isBulkDownload &&
-      url.searchParams.get("inline") === "true" &&
-      (url.pathname.includes("/download") ||
-        url.pathname.includes("/preview") ||
-        url.pathname.includes("/thumbnail"));
-
-    const isCacheableGet =
-      (request.method === "GET" &&
-        !isRangeRequest &&
-        !isBulkDownload &&
-        !request.headers.get("Authorization") &&
-        (url.pathname.startsWith("/api/files/stats") ||
-          url.pathname.startsWith("/api/auth/ping"))) ||
-      isPreviewRequest;
+      !request.headers.get("Authorization") &&
+      (url.pathname.startsWith("/api/files/stats") ||
+        url.pathname.startsWith("/api/auth/ping"));
 
     const cache = caches.default;
 
-    // Helper to build canonical cache key (stripping transient download tokens so repeat previews hit edge cache)
+    // Helper to build canonical cache key
     const getCacheKey = (targetUrl) => {
       const u = new URL(targetUrl.toString());
-      if (isPreviewRequest) {
-        u.searchParams.delete("downloadToken");
-        u.searchParams.delete("token");
-      }
       return new Request(u.toString(), { method: "GET" });
     };
 
@@ -148,7 +134,7 @@ export default {
 
     // If GET & Cacheable, store in Cloudflare Edge Cache
     if (isCacheableGet && backendResponse.status === 200) {
-      const edgeCacheTTL = isPreviewRequest ? 7200 : CACHE_TTL_SECONDS;
+      const edgeCacheTTL = CACHE_TTL_SECONDS;
       responseHeaders.set("Cache-Control", `public, max-age=${edgeCacheTTL}, s-maxage=${edgeCacheTTL}, stale-while-revalidate=1800`);
       const responseToCache = new Response(response.clone().body, {
         status: response.status,

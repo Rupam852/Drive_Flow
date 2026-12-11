@@ -209,6 +209,7 @@ function AdminFilesContent() {
   const [showNewFolderModal, setShowNewFolderModal] = useState(false);
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [previewToken, setPreviewToken] = useState<string>('');
+  const [previewVersion, setPreviewVersion] = useState<number>(0);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [fakeProgress, setFakeProgress] = useState(0);
@@ -630,6 +631,7 @@ function AdminFilesContent() {
       try {
         const res = await api.post('/files/download-token', { fileId: file.id });
         setPreviewToken(res.data.downloadToken);
+        setPreviewVersion(Date.now());
         setPreviewFile(file);
         window.history.pushState({ modal: 'preview' }, '');
       } catch (e) {
@@ -2187,7 +2189,7 @@ function AdminFilesContent() {
                           addToast('Failed to open file', 'error');
                           return;
                         }
-                        const url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${dlToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}`;
+                        const url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${dlToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${Date.now()}`;
                         const isNative = !!(window as any).Capacitor?.isNativePlatform?.();
                         if (isNative) {
                           window.open(url, '_system');
@@ -2224,7 +2226,7 @@ function AdminFilesContent() {
 
                   {isImage(previewFile) ? (
                     <img
-                      src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true`}
+                      src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`}
                       alt={previewFile.name}
                       className="max-h-full max-w-full object-contain shadow-2xl relative z-10" />
                   ) : isVideo(previewFile) ? (
@@ -2232,10 +2234,10 @@ function AdminFilesContent() {
                       controls
                       autoPlay
                       className="max-h-full w-full relative z-10 shadow-2xl"
-                      src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true`} />
+                      src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`} />
                   ) : (previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) ? (
                     <iframe
-                      src={`https://docs.google.com/gview?url=${encodeURIComponent(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}`)}&embedded=true`}
+                      src={`https://docs.google.com/gview?url=${encodeURIComponent(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${previewVersion}`)}&embedded=true`}
                       className="w-full h-full border-none relative z-10 bg-white" />
                   ) : (
                     <div className="flex flex-col items-center gap-6 text-gray-500 relative z-10">

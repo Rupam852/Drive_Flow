@@ -531,8 +531,9 @@ export const downloadFile = async (req: Request, res: Response) => {
         res.setHeader('Content-Disposition', disposition);
         res.setHeader('Content-Type', exportMime);
         if (isInline) {
-          res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-          res.setHeader('ETag', `"${fileId}"`);
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.setHeader('Pragma', 'no-cache');
+          res.setHeader('Expires', '0');
         }
         
         response.data.on('error', (err: any) => {
@@ -577,8 +578,9 @@ export const downloadFile = async (req: Request, res: Response) => {
               res.setHeader('Content-Disposition', disposition);
               res.setHeader('Content-Type', 'application/pdf');
               if (isInline) {
-                res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-                res.setHeader('ETag', `"${fileId}"`);
+                res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+                res.setHeader('Pragma', 'no-cache');
+                res.setHeader('Expires', '0');
               }
 
               exportRes.data.on('end', async () => {
@@ -623,8 +625,9 @@ export const downloadFile = async (req: Request, res: Response) => {
         res.setHeader('Content-Disposition', disposition);
         res.setHeader('Content-Type', mimeType);
         if (isInline) {
-          res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-          res.setHeader('ETag', `"${fileId}"`);
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.setHeader('Pragma', 'no-cache');
+          res.setHeader('Expires', '0');
         }
         
         response.data.on('error', (err: any) => {

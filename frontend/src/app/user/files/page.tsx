@@ -59,6 +59,7 @@ export default function UserFilesPage() {
   const [path, setPath] = useState<{ id: string; name: string }[]>([{ id: ROOT_ID, name: 'Root' }]);
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [previewToken, setPreviewToken] = useState<string>('');
+  const [previewVersion, setPreviewVersion] = useState<number>(0);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const breadcrumbRef = useRef<HTMLDivElement>(null);
 
@@ -790,6 +791,7 @@ export default function UserFilesPage() {
         try {
           const res = await api.post('/files/download-token', { fileId: file.id });
           setPreviewToken(res.data.downloadToken);
+          setPreviewVersion(Date.now());
           setPreviewFile(file);
         } catch (e) {
           addToast('Failed to load preview', 'error');
@@ -1103,7 +1105,7 @@ export default function UserFilesPage() {
                         addToast('Failed to open file', 'error');
                         return;
                       }
-                      const url = `${getApiBase()}/files/${previewFile.id}/download?downloadToken=${dlToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}`;
+                      const url = `${getApiBase()}/files/${previewFile.id}/download?downloadToken=${dlToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${Date.now()}`;
                       const isNative = !!(window as any).Capacitor?.isNativePlatform?.();
                       if (isNative) {
                         window.open(url, '_system');
@@ -1140,7 +1142,7 @@ export default function UserFilesPage() {
                 
                 {isImage(previewFile) ? (
                   <img 
-                    src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true`}
+                    src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`}
                     alt={previewFile.name} 
                     className="max-h-full max-w-full object-contain shadow-2xl relative z-10" />
                 ) : isVideo(previewFile) ? (
@@ -1148,10 +1150,10 @@ export default function UserFilesPage() {
                     controls 
                     autoPlay 
                     className="max-h-full w-full relative z-10 shadow-2xl" 
-                    src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true`} />
+                    src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`} />
                 ) : (previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) ? (
                   <iframe
-                    src={`https://docs.google.com/gview?url=${encodeURIComponent(`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}`)}&embedded=true`}
+                    src={`https://docs.google.com/gview?url=${encodeURIComponent(`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${previewVersion}`)}&embedded=true`}
                     className="w-full h-full border-none relative z-10 bg-white" />
                 ) : (
                   <div className="flex flex-col items-center gap-6 text-gray-500 relative z-10">
