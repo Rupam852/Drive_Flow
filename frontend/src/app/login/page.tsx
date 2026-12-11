@@ -261,9 +261,18 @@ export default function LoginPage() {
         <ThemeToggle />
       </div>
 
-      {/* Background Decor */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-[var(--color-primary)] rounded-full blur-[120px] opacity-30 pointer-events-none z-0 touch-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-[var(--color-secondary)] rounded-full blur-[120px] opacity-20 pointer-events-none z-0 touch-none" />
+      {/* Animated Aurora Glass Mesh */}
+      <motion.div
+        animate={{ x: [0, 24, 0], y: [0, -18, 0], scale: [1, 1.08, 1] }}
+        transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute top-[-12%] left-[-10%] w-[45%] h-[45%] bg-purple-600 rounded-full blur-[130px] opacity-30 pointer-events-none z-0 touch-none"
+      />
+      <motion.div
+        animate={{ x: [0, -24, 0], y: [0, 20, 0], scale: [1, 1.1, 1] }}
+        transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute bottom-[-12%] right-[-10%] w-[45%] h-[45%] bg-cyan-500 rounded-full blur-[130px] opacity-20 pointer-events-none z-0 touch-none"
+      />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[35%] h-[35%] bg-pink-500 rounded-full blur-[140px] opacity-15 pointer-events-none z-0 touch-none" />
 
       {/* Card wrapper */}
       <div className="relative z-10 flex flex-col items-center w-full max-w-[400px]">
@@ -272,7 +281,7 @@ export default function LoginPage() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.2 }}
-        className="glass-card w-full p-7 sm:p-8 rounded-[1.75rem] shadow-2xl border border-white/10"
+        className="glass-card liquid-spotlight w-full p-7 sm:p-8 rounded-[1.75rem] shadow-2xl border border-white/10"
       >
         <div className="text-center mb-6">
           <div className="w-14 h-14 bg-[var(--color-primary)] rounded-2xl mx-auto mb-3.5 flex items-center justify-center shadow-lg shadow-purple-500/25">

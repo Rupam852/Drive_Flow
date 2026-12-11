@@ -10,13 +10,13 @@ import CloudLogo from '@/components/CloudLogo';
 
 const StatCard = ({ icon: Icon, label, value, color, href }: any) => {
   const content = (
-    <motion.div whileHover={{ y: -4 }} className="glass-card p-6 rounded-2xl h-full">
+    <motion.div whileHover={{ y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }} className="glass-card liquid-spotlight p-6 rounded-2xl h-full">
       <div className="flex items-start justify-between">
         <div>
           <p className="text-gray-400 text-sm mb-1">{label}</p>
-          <p className="text-3xl font-bold text-white">{value ?? '...'}</p>
+          <p className="text-3xl font-bold text-white tabular-nums">{value ?? '...'}</p>
         </div>
-        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${color}`}>
+        <div className={`w-12 h-12 rounded-xl flex items-center justify-center border border-white/15 ${color}`}>
           <Icon className="w-6 h-6 text-white" />
         </div>
       </div>
@@ -96,21 +96,23 @@ export default function UserDashboard() {
 
   if (!mounted || loading) {
     return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center text-white">
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="flex flex-col items-center gap-4 p-8 rounded-3xl glass border border-white/10 shadow-2xl max-w-xs w-full text-center"
-        >
-          <div className="relative flex items-center justify-center">
-            <div className="w-14 h-14 border-4 border-purple-500/20 border-t-purple-500 rounded-full animate-spin"></div>
-            <CloudLogo size={28} className="absolute animate-pulse" />
-          </div>
-          <div>
-            <h4 className="text-base font-bold text-white tracking-tight">Loading Dashboard...</h4>
-            <p className="text-xs text-gray-400 mt-1">Fetching storage & files statistics</p>
-          </div>
-        </motion.div>
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <div className="h-7 w-40 rounded-xl glass-shimmer" />
+          <div className="h-4 w-56 rounded-lg glass-shimmer" />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="glass-card p-6 rounded-2xl h-28 flex items-center justify-between">
+              <div className="space-y-3">
+                <div className="h-3.5 w-24 rounded-md glass-shimmer" />
+                <div className="h-8 w-20 rounded-lg glass-shimmer" />
+              </div>
+              <div className="w-12 h-12 rounded-xl glass-shimmer" />
+            </div>
+          ))}
+        </div>
+        <div className="glass-card p-6 rounded-2xl h-56 glass-shimmer" />
       </div>
     );
   }

@@ -298,14 +298,24 @@ export default function RegisterPage() {
         <ThemeToggle />
       </div>
 
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-[var(--color-primary)] rounded-full blur-[120px] opacity-30 pointer-events-none z-0" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-[var(--color-secondary)] rounded-full blur-[120px] opacity-20 pointer-events-none" />
+      {/* Animated Aurora Glass Mesh */}
+      <motion.div
+        animate={{ x: [0, 24, 0], y: [0, -18, 0], scale: [1, 1.08, 1] }}
+        transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute top-[-12%] left-[-10%] w-[45%] h-[45%] bg-purple-600 rounded-full blur-[130px] opacity-30 pointer-events-none z-0"
+      />
+      <motion.div
+        animate={{ x: [0, -24, 0], y: [0, 20, 0], scale: [1, 1.1, 1] }}
+        transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute bottom-[-12%] right-[-10%] w-[45%] h-[45%] bg-cyan-500 rounded-full blur-[130px] opacity-20 pointer-events-none z-0"
+      />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[35%] h-[35%] bg-pink-500 rounded-full blur-[140px] opacity-15 pointer-events-none z-0" />
 
       <motion.div 
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.2 }}
-        className="glass-card w-full max-w-[400px] p-6 sm:p-7 rounded-[1.75rem] relative z-10 shadow-2xl border border-white/10"
+        className="glass-card liquid-spotlight w-full max-w-[400px] p-6 sm:p-7 rounded-[1.75rem] relative z-10 shadow-2xl border border-white/10"
       >
         <div className="text-center mb-5">
           <motion.div 

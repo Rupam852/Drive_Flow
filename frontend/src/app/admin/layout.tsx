@@ -326,7 +326,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+        <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-6 lg:pb-6">
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -336,6 +336,32 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </motion.div>
         </main>
       </div>
+
+      {/* Mobile Floating Liquid Glass Pill Dock */}
+      <nav
+        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-3 left-3 right-3 z-20 glass-card rounded-2xl px-1.5 py-1.5 flex items-center justify-around shadow-2xl"
+        style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        {navItems.slice(0, 5).map(({ label, href, icon: Icon }) => {
+          const active = pathname === href;
+          const shortLabel = label === 'Notifications' ? 'Alerts' : label === 'AI Settings' ? 'AI' : label;
+          return (
+            <Link
+              key={label}
+              href={href}
+              className={`relative flex flex-col items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl transition-all active:scale-95 ${
+                active
+                  ? 'bg-purple-500/15 dark:bg-purple-500/20 text-purple-700 dark:text-purple-400 border border-purple-500/30 shadow-[0_0_16px_rgba(139,92,246,0.2)]'
+                  : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <Icon className="w-5 h-5" />
+              <span className="text-[10px] font-semibold leading-none">{shortLabel}</span>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

@@ -51,34 +51,42 @@
 }
 
 .light {
-  /* Soft White Color Palette */
-  --background: #f8fafc;
+  /* Apple Frosted White Glass Palette */
+  --background: #eef2f9;
   --foreground: #0f172a;
-  --color-surface-val: rgba(255, 255, 255, 0.94);
-  --color-surface-hover-val: #f1f5f9;
+  --color-surface-val: rgba(255, 255, 255, 0.78);
+  --color-surface-hover-val: rgba(241, 245, 249, 0.92);
   --color-muted-val: #64748b;
-  --color-border-val: #e2e8f0;
+  --color-border-val: rgba(203, 213, 225, 0.7);
 
-  --glass-card-bg: #ffffff;
-  --glass-card-border: #e2e8f0;
-  --glass-card-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.02);
+  --glass-card-bg: rgba(255, 255, 255, 0.74);
+  --glass-card-border: rgba(226, 232, 240, 0.9);
+  --glass-card-shadow: 0 10px 30px -6px rgba(99, 102, 241, 0.12), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
 
-  --soft-glass-bg: #ffffff;
-  --soft-glass-border: #e2e8f0;
-  --soft-glass-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  --soft-glass-bg: rgba(255, 255, 255, 0.72);
+  --soft-glass-border: rgba(226, 232, 240, 0.9);
+  --soft-glass-shadow: 0 6px 20px -4px rgba(99, 102, 241, 0.09);
 
-  --gradient-bg-1: #fafaf9;
-  --gradient-bg-2: #f1f5f9;
-  --gradient-bg-3: #f8fafc;
-  --gradient-bg-4: #faf5ff;
+  --gradient-bg-1: #eef2ff;
+  --gradient-bg-2: #f0f9ff;
+  --gradient-bg-3: #f5f3ff;
+  --gradient-bg-4: #e0e7ff;
 
-  --input-bg: #ffffff;
+  --input-bg: rgba(255, 255, 255, 0.9);
   --input-border: #cbd5e1;
   --input-text: #0f172a;
   --input-placeholder: #94a3b8;
 
   --scrollbar-thumb: rgba(0, 0, 0, 0.15);
   --scrollbar-thumb-hover: rgba(0, 0, 0, 0.25);
+}
+
+.light body {
+  background:
+    radial-gradient(at 15% 15%, rgba(139, 92, 246, 0.10) 0px, transparent 50%),
+    radial-gradient(at 85% 80%, rgba(56, 189, 248, 0.10) 0px, transparent 50%),
+    #eef2f9;
+  background-attachment: fixed;
 }
 
 /* ── Base ── */
@@ -102,28 +110,73 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* ── Glassmorphism Utilities ── */
+/* ── Liquid Glassmorphism Utilities (3D Specular Rim + Spotlight + Shimmer) ── */
 .glass {
   background: var(--color-surface-val);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--color-border-val);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
 }
 
 .glass-card {
   background: var(--glass-card-bg);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
   border: 1px solid var(--glass-card-border);
-  box-shadow: var(--glass-card-shadow);
+  border-top-color: rgba(255, 255, 255, 0.2);
+  border-left-color: rgba(255, 255, 255, 0.14);
+  box-shadow: var(--glass-card-shadow), inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .soft-glass-card {
   background: var(--soft-glass-bg);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--soft-glass-border);
-  box-shadow: var(--soft-glass-shadow);
+  border-top-color: rgba(255, 255, 255, 0.18);
+  box-shadow: var(--soft-glass-shadow), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+.light .glass-card,
+.light .soft-glass-card {
+  border-top-color: rgba(255, 255, 255, 0.95);
+  border-left-color: rgba(255, 255, 255, 0.85);
+}
+
+.light .liquid-spotlight:hover {
+  border-color: rgba(139, 92, 246, 0.35);
+  box-shadow: 0 14px 32px -6px rgba(139, 92, 246, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+}
+
+.liquid-spotlight:hover {
+  border-color: rgba(167, 139, 250, 0.38);
+  box-shadow: 0 16px 40px -8px rgba(139, 92, 246, 0.24), 0 0 24px -6px rgba(56, 189, 248, 0.14), inset 0 1px 0 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Glossy Tactile Primary Buttons */
+button.bg-purple-600,
+a.bg-purple-600,
+button[class*="from-purple-600"],
+a[class*="from-purple-600"] {
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.28), 0 8px 22px -6px rgba(139, 92, 246, 0.5);
+}
+
+/* Glass Shimmer Skeleton */
+@keyframes glassShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.glass-shimmer {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(167, 139, 250, 0.14) 50%, rgba(255, 255, 255, 0.04) 75%);
+  background-size: 200% 100%;
+  animation: glassShimmer 1.6s infinite linear;
+}
+.light .glass-shimmer {
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.04) 25%, rgba(139, 92, 246, 0.1) 50%, rgba(15, 23, 42, 0.04) 75%);
+  background-size: 200% 100%;
 }
 
 .native-touch-active {

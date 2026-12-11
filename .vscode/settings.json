@@ -3,6 +3,7 @@
     "java.import.gradle.wrapper.enabled": true,
     "java.import.gradle.version": "8.14.3",
     "java.import.gradle.nestedProjects": true,
+    "java.import.gradle.java.home": "D:\\PROJECT\\File_Opcus\\jdk_folder\\jdk-21.0.2",
     "java.project.sourcePaths": [
         "frontend/android/app/src/main/java"
     ],

@@ -12,15 +12,15 @@ const StatCard = ({ icon: Icon, label, value, color, href }: any) => (
   <Link href={href || '#'}>
     <motion.div
       whileHover={{ y: -4, scale: 1.01 }}
-      transition={{ type: 'spring', stiffness: 300 }}
-      className="glass-card p-6 rounded-2xl cursor-pointer group"
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+      className="glass-card liquid-spotlight p-6 rounded-2xl cursor-pointer group"
     >
       <div className="flex items-start justify-between">
         <div>
           <p className="text-gray-400 text-sm mb-1">{label}</p>
-          <p className="text-3xl font-bold text-white">{value ?? '...'}</p>
+          <p className="text-3xl font-bold text-white tabular-nums">{value ?? '...'}</p>
         </div>
-        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${color}`}>
+        <div className={`w-12 h-12 rounded-xl flex items-center justify-center border border-white/15 ${color}`}>
           <Icon className="w-6 h-6 text-white" />
         </div>
       </div>

@@ -355,12 +355,44 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+        <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-6 lg:pb-6">
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
             {children}
           </motion.div>
         </main>
       </div>
+
+      {/* Mobile Floating Liquid Glass Pill Dock */}
+      <nav
+        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-3 left-3 right-3 z-20 glass-card rounded-2xl px-2 py-1.5 flex items-center justify-around shadow-2xl"
+        style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        {navItems.map(({ label, href, icon: Icon }) => {
+          const active = pathname === href;
+          return (
+            <Link
+              key={label}
+              href={href}
+              className={`relative flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl transition-all active:scale-95 ${
+                active
+                  ? 'bg-purple-500/15 dark:bg-purple-500/20 text-purple-700 dark:text-purple-400 border border-purple-500/30 shadow-[0_0_16px_rgba(139,92,246,0.2)]'
+                  : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <div className="relative">
+                <Icon className="w-5 h-5" />
+                {label === 'Notifications' && unreadNotifs > 0 && (
+                  <span className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white dark:ring-[#080711]" />
+                )}
+              </div>
+              <span className="text-[10px] font-semibold leading-none">
+                {label === 'Notifications' ? 'Alerts' : label}
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

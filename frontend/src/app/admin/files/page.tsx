@@ -1905,16 +1905,29 @@ function AdminFilesContent() {
           key={currentFolder.id}
         >
           {loading ? (
-            <div className="py-24 flex flex-col items-center justify-center text-white space-y-3 min-h-[400px]">
-              <div className="relative flex items-center justify-center">
-                <div className="w-12 h-12 border-4 border-purple-500/20 border-t-purple-500 rounded-full animate-spin"></div>
-                <CloudLogo size={24} className="absolute animate-pulse" />
+            viewMode === 'grid' ? (
+              <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 min-h-[400px]">
+                {Array.from({ length: 10 }).map((_, idx) => (
+                  <div key={idx} className="p-4 rounded-3xl border border-white/10 bg-white/[0.03] flex flex-col items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl glass-shimmer" />
+                    <div className="h-3 w-3/4 rounded-md glass-shimmer" />
+                    <div className="h-2.5 w-1/2 rounded-md glass-shimmer" />
+                  </div>
+                ))}
               </div>
-              <div className="text-center">
-                <p className="text-sm font-bold text-white tracking-tight">Fetching files...</p>
-                <p className="text-xs text-gray-400 mt-0.5">Syncing drive directory</p>
+            ) : (
+              <div className="p-4 space-y-2.5 min-h-[400px]">
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <div key={idx} className="flex items-center justify-between p-3 rounded-xl border border-white/5 bg-white/[0.02]">
+                    <div className="flex items-center gap-3 flex-1">
+                      <div className="w-8 h-8 rounded-lg glass-shimmer shrink-0" />
+                      <div className="h-3.5 w-44 sm:w-64 rounded-md glass-shimmer" />
+                    </div>
+                    <div className="h-3 w-14 rounded-md glass-shimmer" />
+                  </div>
+                ))}
               </div>
-            </div>
+            )
           ) : filteredFiles.length === 0 ? (
             <div className="py-20 text-center text-gray-500 flex flex-col items-center gap-3">
               <Folder className="w-12 h-12 opacity-20" />
@@ -2032,10 +2045,10 @@ function AdminFilesContent() {
                       }
                     }
                   }}
-                  className={`relative p-4 rounded-3xl border transition-all cursor-pointer group flex flex-col items-center gap-3
+                  className={`relative p-4 rounded-3xl border transition-all cursor-pointer group flex flex-col items-center gap-3 liquid-spotlight
                   ${file.isHidden ? 'opacity-50 border-amber-500/30 bg-amber-500/5' : selected.has(file.id)
                       ? 'bg-purple-500/10 border-purple-500/40'
-                      : 'bg-white/5 border-white/5 hover:bg-white/10 hover:border-white/20'}`}
+                      : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
                   onClick={() => handleItemClick(file)}
                   onPointerDown={(e) => handleItemPointerDown(file.id, e)}
                   onPointerMove={handleItemPointerMove}
@@ -2717,15 +2730,15 @@ function AdminFilesContent() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14, ease: 'easeOut' }}
-              className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+              className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4"
               onClick={() => setShowDownloadModal(false)}>
               <motion.div
-                initial={{ scale: 0.95, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.95, opacity: 0 }}
-                transition={{ duration: 0.14, ease: 'easeOut' }}
+                initial={{ y: 40, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: 40, opacity: 0 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
                 onClick={(e) => e.stopPropagation()}
-                className="glass-card w-[90vw] sm:max-w-sm p-6 rounded-3xl shadow-2xl border border-white/10">
+                className="glass-card w-full sm:max-w-sm p-6 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/10">
                 <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
                   <Download className="w-5 h-5 text-purple-400" /> Download Options
                 </h3>
