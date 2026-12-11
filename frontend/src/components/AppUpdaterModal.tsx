@@ -67,15 +67,19 @@ export default function AppUpdaterModal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div
-          className="fixed inset-0 z-[1000] bg-slate-900/40 dark:bg-black/80 backdrop-blur-md flex items-center justify-center p-4 select-none touch-none"
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15, ease: 'easeOut' }}
+          className="fixed inset-0 z-[1000] bg-slate-900/40 dark:bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 select-none touch-none"
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 15 }}
-            transition={{ type: 'spring', stiffness: 350, damping: 26 }}
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.94 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-[2.5rem] bg-white/95 dark:bg-[#0c101c]/95 border border-slate-200/90 dark:border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.12)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.7)] backdrop-blur-xl overflow-hidden text-center relative"
           >
@@ -298,7 +302,7 @@ export default function AppUpdaterModal({
               </button>
             </div>
           </motion.div>
-        </div>
+        </motion.div>
       )}
     </AnimatePresence>
   );
