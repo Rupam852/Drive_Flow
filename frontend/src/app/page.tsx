@@ -36,13 +36,13 @@ export default function Home() {
     // 2. Perform non-blocking background ping (silent warm-up)
     api.get('/auth/ping').catch(() => {});
 
-    // 3. Smooth 1000ms splash display then seamless transition
+    // 3. Smooth 2500ms splash display so Lottie animation plays cleanly before transition
     const timer = setTimeout(() => {
       setIsFading(true);
       setTimeout(() => {
         router.replace(targetPath);
-      }, 200);
-    }, 1000);
+      }, 250);
+    }, 2500);
 
     return () => clearTimeout(timer);
   }, [router]);
