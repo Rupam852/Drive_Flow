@@ -1,76 +1,121 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { HardDrive } from 'lucide-react';
-import api from '@/lib/api';
-import { isSessionExpired, clearExpiredSession } from '@/hooks/useInactivityTimeout';
+import { ExternalLink, HardDrive, ArrowRight, Clock } from 'lucide-react';
 
-export default function Home() {
-  const router = useRouter();
-  const [isFading, setIsFading] = useState(false);
+const NEW_DOMAIN = 'https://driveflowrupam.pages.dev';
+const REDIRECT_SECONDS = 10;
+
+export default function RedirectNoticePage() {
+  const [secondsLeft, setSecondsLeft] = useState<number>(REDIRECT_SECONDS);
+  const [targetUrl, setTargetUrl] = useState<string>(NEW_DOMAIN);
+  const [openedInNewTab, setOpenedInNewTab] = useState<boolean>(false);
 
   useEffect(() => {
-    const role = localStorage.getItem('role') as 'user' | 'admin' | null;
-    const token = role ? (localStorage.getItem(`token_${role}`) || localStorage.getItem('token')) : null;
+    if (typeof window !== 'undefined') {
+      const pathAndQuery =
+        window.location.pathname && window.location.pathname !== '/'
+          ? `${window.location.pathname}${window.location.search}`
+          : '';
+      setTargetUrl(`${NEW_DOMAIN}${pathAndQuery}`);
+    }
+  }, []);
 
-    let targetPath = '/login';
-    if (role && token) {
-      if (isSessionExpired(role)) {
-        clearExpiredSession(role);
-        targetPath = '/login?expired=true';
-      } else {
-        const pendingNotif = typeof window !== 'undefined' ? sessionStorage.getItem('pending_notification_url') : null;
-        if (pendingNotif) {
-          sessionStorage.removeItem('pending_notification_url');
-          targetPath = pendingNotif;
-        } else {
-          targetPath = role === 'admin' ? '/admin/dashboard' : '/user/dashboard';
-        }
-      }
+  useEffect(() => {
+    if (openedInNewTab) return;
+
+    if (secondsLeft <= 0) {
+      window.location.href = targetUrl;
+      return;
     }
 
-    // 1. Prefetch destination page in background
-    router.prefetch(targetPath);
-
-    // 2. Perform non-blocking background ping (silent warm-up)
-    api.get('/auth/ping').catch(() => {});
-
-    // 3. Smooth 600ms splash display then seamless transition
     const timer = setTimeout(() => {
-      setIsFading(true);
-      setTimeout(() => {
-        router.replace(targetPath);
-      }, 200);
-    }, 600);
+      setSecondsLeft((prev) => prev - 1);
+    }, 1000);
 
     return () => clearTimeout(timer);
-  }, [router]);
+  }, [secondsLeft, targetUrl, openedInNewTab]);
+
+  const progressPercent = ((REDIRECT_SECONDS - secondsLeft) / REDIRECT_SECONDS) * 100;
 
   return (
-    <div className={`min-h-screen w-full bg-[var(--background)] flex flex-col items-center justify-center relative overflow-hidden transition-opacity duration-300 ${isFading ? 'opacity-0' : 'opacity-100'}`}>
-      {/* Soft Ambient Background Orbs */}
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-cyan-500/15 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-1/3 right-1/3 w-60 h-60 bg-blue-600/15 rounded-full blur-[90px] pointer-events-none" />
+    <div className="min-h-screen w-full bg-[var(--background)] flex flex-col items-center justify-center p-4 relative overflow-hidden">
+      {/* Ambient Background Glows */}
+      <div className="absolute top-1/4 left-1/3 -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-purple-600/20 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/3 w-72 h-72 bg-cyan-500/15 rounded-full blur-[110px] pointer-events-none" />
 
-      {/* Center Glass Card Container */}
-      <div className="relative z-10 flex flex-col items-center gap-6 p-8 rounded-3xl soft-glass-card border border-white/10 dark:border-white/10 shadow-2xl animate-fade-in max-w-xs w-full text-center">
-        {/* App Logo Badge */}
-        <div className="relative">
-          <div className="w-20 h-20 bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-cyan-500/30">
-            <HardDrive className="w-10 h-10 text-white animate-pulse" />
+      {/* Main Glass Card */}
+      <div className="relative z-10 w-full max-w-md p-7 sm:p-8 rounded-3xl glass-card border border-white/10 shadow-2xl text-center space-y-6">
+        {/* Brand Badge */}
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-16 h-16 bg-gradient-to-tr from-purple-600 via-indigo-600 to-cyan-500 rounded-2xl flex items-center justify-center shadow-lg shadow-purple-500/30">
+            <HardDrive className="w-8 h-8 text-white" />
           </div>
+          <span className="text-xs font-bold uppercase tracking-widest text-purple-400 bg-purple-500/10 border border-purple-500/20 px-3 py-1 rounded-full">
+            DriveFlow আপডেট
+          </span>
         </div>
 
-        {/* Title & Tagline */}
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">DriveFlow</h1>
-          <p className="text-xs text-cyan-600 dark:text-cyan-300/80 font-medium">Securing Workspace...</p>
+        {/* Bengali Notice Message */}
+        <div className="space-y-2.5">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug">
+            আমাদের ওয়েবসাইটের ডোমেইন পরিবর্তন হয়েছে
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            আমাদের DriveFlow ওয়েবসাইটটি এখন নতুন ঠিকানায় স্থানান্তর করা হয়েছে। অনুগ্রহ করে নিচের নতুন লিংকটি ব্যবহার করুন এবং বুকমার্ক আপডেট করে নিন।
+          </p>
         </div>
 
-        {/* Soft Glowing Spinner */}
-        <div className="flex items-center gap-3 pt-2">
-          <div className="w-6 h-6 border-2 border-cyan-500/30 border-t-cyan-400 rounded-full animate-spin" />
+        {/* Countdown Status Box */}
+        <div className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-3">
+          {!openedInNewTab ? (
+            <>
+              <div className="flex items-center justify-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                <Clock className="w-4 h-4 text-purple-500 animate-pulse" />
+                <span>
+                  <strong className="text-purple-600 dark:text-purple-400 text-base font-bold mx-1">
+                    {secondsLeft}
+                  </strong>
+                  সেকেন্ড পর স্বয়ংক্রিয়ভাবে নতুন ওয়েবসাইটে নিয়ে যাওয়া হবে...
+                </span>
+              </div>
+              <div className="w-full h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-purple-600 to-cyan-500 transition-all duration-1000 ease-linear rounded-full"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </>
+          ) : (
+            <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
+              নতুন ওয়েবসাইটটি আলাদা ট্যাবে খোলা হয়েছে।
+            </p>
+          )}
+        </div>
+
+        {/* New Domain Link & Button (Opens in New Tab) */}
+        <div className="space-y-3">
+          <a
+            href={targetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpenedInNewTab(true)}
+            className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-purple-500/25 flex items-center justify-center gap-2 transition-all active:scale-95"
+          >
+            <span>নতুন ওয়েবসাইটে যান</span>
+            <ExternalLink className="w-4 h-4" />
+          </a>
+
+          <a
+            href={targetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpenedInNewTab(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-mono text-purple-600 dark:text-purple-400 hover:underline break-all"
+          >
+            <span>{targetUrl}</span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+          </a>
         </div>
       </div>
     </div>
