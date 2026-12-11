@@ -1,11 +1,14 @@
 /**
- * Drive Flow Ultra-Fast Cloudflare Worker Edge Proxy & Caching Engine
- * Offloads heavy GET requests, handles CORS preflights in 0ms, and proxies Render backend.
+ * Drive Flow Ultra-Fast Cloudflare Worker Edge Proxy, Load Balancer & Caching Engine
+ * - Distributes light APIs to Render Primary and heavy file streaming/uploads to Render Heavy
+ * - Automatic cross-server failover on 502/503/504 or network errors
+ * - Handles CORS preflights in 0ms and caches read-only stats/ping endpoints
  */
 
 export default {
   async fetch(request, env, ctx) {
-    const RENDER_BACKEND_URL = env.RENDER_BACKEND_URL || "https://drive-flow-rebase.onrender.com";
+    const PRIMARY_BACKEND_URL = env.RENDER_BACKEND_URL || "https://drive-flow-rebase.onrender.com";
+    const HEAVY_BACKEND_URL = env.RENDER_HEAVY_URL || "https://drive-flow-yqs9.onrender.com";
     const CACHE_TTL_SECONDS = parseInt(env.CACHE_TTL_SECONDS || "300", 10);
     const url = new URL(request.url);
 
@@ -15,7 +18,7 @@ export default {
       "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
       "Access-Control-Allow-Headers": request.headers.get("Access-Control-Request-Headers") || "Content-Type, Authorization, X-Requested-With, Range",
       "Access-Control-Allow-Credentials": "true",
-      "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
+      "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges, X-Served-By",
     };
 
     // 1. Answer CORS Preflight OPTIONS requests in 0ms directly at Edge (0 Render CPU load)
@@ -24,25 +27,15 @@ export default {
         status: 204,
         headers: {
           ...corsHeaders,
-          "Access-Control-Max-Age": "86400", // Cache CORS preflight in browser for 24 hours (86400s)
+          "Access-Control-Max-Age": "86400",
         },
       });
     }
 
-    // Target URL on Render Backend
-    const backendUrl = new URL(url.pathname + url.search, RENDER_BACKEND_URL);
-
-    // Forward original request headers
-    const newHeaders = new Headers(request.headers);
-    newHeaders.set("Host", backendUrl.host);
-    newHeaders.set("X-Forwarded-Host", url.host);
-    newHeaders.set("X-Via-Worker", "Cloudflare-DriveFlow-UltraEdge");
-
-    // 2. Cacheable GET Endpoints (Smart Edge Caching for Stats, Ping & Media Previews)
+    // 2. Cacheable GET Endpoints (Stats & Ping only; bypass edge cache for file previews)
     const isRangeRequest = !!request.headers.get("Range");
     const isBulkDownload = url.pathname.includes("/bulk-download");
-    
-    // Cache only non-auth read-only endpoints (stats & ping); bypass edge cache for file previews so edited files always load fresh
+
     const isCacheableGet =
       request.method === "GET" &&
       !isRangeRequest &&
@@ -53,17 +46,10 @@ export default {
 
     const cache = caches.default;
 
-    // Helper to build canonical cache key
-    const getCacheKey = (targetUrl) => {
-      const u = new URL(targetUrl.toString());
-      return new Request(u.toString(), { method: "GET" });
-    };
-
     if (isCacheableGet) {
-      const cacheKey = getCacheKey(url);
-      let cachedResponse = await cache.match(cacheKey);
+      const cacheKey = new Request(url.toString(), { method: "GET" });
+      const cachedResponse = await cache.match(cacheKey);
       if (cachedResponse) {
-        // Return 0ms cached binary preview response from Cloudflare Edge
         const responseHeaders = new Headers(cachedResponse.headers);
         responseHeaders.set("X-Cache-Status", "HIT-Cloudflare-PreviewEdge");
         for (const [key, value] of Object.entries(corsHeaders)) {
@@ -76,34 +62,58 @@ export default {
       }
     }
 
-    // 3. Proxy non-cached request to Render Backend with Edge Cold-Start Auto-Retry
-    let backendResponse;
-    let attempts = 0;
-    const maxAttempts = 3;
+    // 3. Smart Load Distribution: Route heavy streaming/uploads to Render Heavy, light APIs to Render Primary
+    const isHeavyRoute =
+      url.pathname.includes("/download") ||
+      url.pathname.includes("/bulk-download") ||
+      url.pathname.includes("/upload-proxy") ||
+      url.pathname.endsWith("/upload");
 
-    while (attempts < maxAttempts) {
-      attempts++;
+    const targets = isHeavyRoute
+      ? [
+          { baseUrl: HEAVY_BACKEND_URL, label: "Render-Heavy" },
+          { baseUrl: PRIMARY_BACKEND_URL, label: "Render-Primary-Failover" },
+        ]
+      : [
+          { baseUrl: PRIMARY_BACKEND_URL, label: "Render-Primary" },
+          { baseUrl: HEAVY_BACKEND_URL, label: "Render-Heavy-Failover" },
+        ];
+
+    const hasBody = !["GET", "HEAD"].includes(request.method);
+
+    // 4. Proxy request with automatic cross-server failover
+    let backendResponse;
+    let servedBy = targets[0].label;
+
+    for (let i = 0; i < targets.length; i++) {
+      const target = targets[i];
+      const backendUrl = new URL(url.pathname + url.search, target.baseUrl);
+      const newHeaders = new Headers(request.headers);
+      newHeaders.set("Host", backendUrl.host);
+      newHeaders.set("X-Forwarded-Host", url.host);
+      newHeaders.set("X-Via-Worker", "Cloudflare-DriveFlow-UltraEdge");
+
       try {
+        const reqBody = hasBody ? (i === 0 ? request.clone().body : request.body) : null;
         backendResponse = await fetch(backendUrl.toString(), {
           method: request.method,
           headers: newHeaders,
-          body: ["GET", "HEAD"].includes(request.method) ? null : request.body,
+          body: reqBody,
           redirect: "follow",
         });
 
-        // Break loop if response is normal status or not a gateway wake-up error (502, 503, 504)
-        if (![502, 503, 504].includes(backendResponse.status) || attempts === maxAttempts) {
+        servedBy = target.label;
+
+        // If response is healthy (not a 502/503/504 gateway/cold-start error), return immediately
+        if (![502, 503, 504].includes(backendResponse.status)) {
           break;
         }
-
-        // Wait 1.5s for Render server to finish cold-start wake up
-        await new Promise((r) => setTimeout(r, 1500));
       } catch (error) {
-        if (attempts === maxAttempts) {
+        if (i === targets.length - 1) {
           return new Response(
             JSON.stringify({
               error: "Cloudflare Edge Proxy Error",
-              message: error.message || "Failed to reach Render backend after retries",
+              message: error.message || "Failed to reach both Render backends",
             }),
             {
               status: 502,
@@ -114,7 +124,6 @@ export default {
             }
           );
         }
-        await new Promise((r) => setTimeout(r, 1500));
       }
     }
 
@@ -124,6 +133,7 @@ export default {
       responseHeaders.set(key, value);
     }
     responseHeaders.set("X-Cache-Status", "MISS-Passed-To-Render");
+    responseHeaders.set("X-Served-By", servedBy);
 
     // Build Edge Response
     const response = new Response(backendResponse.body, {
@@ -134,13 +144,15 @@ export default {
 
     // If GET & Cacheable, store in Cloudflare Edge Cache
     if (isCacheableGet && backendResponse.status === 200) {
-      const edgeCacheTTL = CACHE_TTL_SECONDS;
-      responseHeaders.set("Cache-Control", `public, max-age=${edgeCacheTTL}, s-maxage=${edgeCacheTTL}, stale-while-revalidate=1800`);
+      responseHeaders.set(
+        "Cache-Control",
+        `public, max-age=${CACHE_TTL_SECONDS}, s-maxage=${CACHE_TTL_SECONDS}, stale-while-revalidate=1800`
+      );
       const responseToCache = new Response(response.clone().body, {
         status: response.status,
         headers: responseHeaders,
       });
-      ctx.waitUntil(cache.put(getCacheKey(url), responseToCache));
+      ctx.waitUntil(cache.put(new Request(url.toString(), { method: "GET" }), responseToCache));
     }
 
     return response;
