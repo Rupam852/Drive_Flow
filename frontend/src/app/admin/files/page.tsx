@@ -84,7 +84,7 @@ const FileIcon = ({ file }: { file: DriveFile }) => {
   if (mime.includes('zip') || mime.includes('rar') || mime.includes('tar') || mime.includes('7z')) return <Archive className="w-5 h-5 text-amber-500 shrink-0" />;
 
   // APKs / Apps
-  if (mime.includes('android.package-archive') || file.name.toLowerCase().endsWith('.apk')) return <Smartphone className="w-5 h-5 text-teal-400 shrink-0" />;
+  if (mime.includes('android.package-archive') || (file?.name || '').toLowerCase().endsWith('.apk')) return <Smartphone className="w-5 h-5 text-teal-400 shrink-0" />;
 
   // Scripts / Code
   if (mime.includes('javascript') || mime.includes('json') || mime.includes('html') || mime.includes('css')) return <Package className="w-5 h-5 text-indigo-400 shrink-0" />;
@@ -2503,7 +2503,7 @@ function AdminFilesContent() {
                           </div>
 
                           {/* Icon */}
-                          <FileIcon file={{ mimeType: file.mimeType || file.type || '' } as any} />
+                          <FileIcon file={{ mimeType: file.mimeType || file.type || '', name: file.name || '' } as any} />
 
                           {/* Name + Date */}
                           <div className="flex-1 min-w-0">
