@@ -111,7 +111,7 @@ export default function SettingsView({ role }: SettingsViewProps) {
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/20 text-xs font-semibold text-purple-600 dark:text-purple-300 self-start sm:self-auto">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/20 text-xs font-semibold text-purple-600 dark:text-purple-300 self-start sm:self-auto whitespace-nowrap shrink-0">
           {loading || savingKey ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
           ) : (
