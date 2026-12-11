@@ -41,21 +41,21 @@ interface UploadItem {
   uploadedBytes?: number;
 }
 
-const isFolder = (f: DriveFile) => f.mimeType === 'application/vnd.google-apps.folder';
-const isImage = (f: DriveFile) => f.mimeType.startsWith('image/');
-const isVideo = (f: DriveFile) => f.mimeType.startsWith('video/');
+const isFolder = (f: DriveFile) => (f?.mimeType || '') === 'application/vnd.google-apps.folder';
+const isImage = (f: DriveFile) => (f?.mimeType || '').startsWith('image/');
+const isVideo = (f: DriveFile) => (f?.mimeType || '').startsWith('video/');
 const isConvertible = (f: DriveFile) => {
-  const mime = f.mimeType;
+  const mime = f?.mimeType || '';
   if (mime === 'application/vnd.google-apps.folder') return false;
   return mime.startsWith('application/vnd.google-apps.') ||
     mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
     mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
     mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 };
-const isDoc = (f: DriveFile) => isConvertible(f) || f.mimeType.includes('pdf') || f.mimeType.includes('text');
+const isDoc = (f: DriveFile) => isConvertible(f) || (f?.mimeType || '').includes('pdf') || (f?.mimeType || '').includes('text');
 
 const FileIcon = ({ file }: { file: DriveFile }) => {
-  const mime = file.mimeType.toLowerCase();
+  const mime = (file?.mimeType || '').toLowerCase();
 
   if (isFolder(file)) return <Folder className="w-5 h-5 text-yellow-400 fill-yellow-400/10 shrink-0" />;
 
@@ -2503,7 +2503,7 @@ function AdminFilesContent() {
                           </div>
 
                           {/* Icon */}
-                          <FileIcon file={{ mimeType: file.mimeType } as any} />
+                          <FileIcon file={{ mimeType: file.mimeType || file.type || '' } as any} />
 
                           {/* Name + Date */}
                           <div className="flex-1 min-w-0">
