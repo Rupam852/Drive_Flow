@@ -1,10 +1,12 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IFileMetadata extends Document {
-  fileId: string; // Google Drive File ID
+  fileId: string; // Google Drive File ID or B2 Object ID
   name: string;
   type: string; // e.g., 'application/pdf', 'folder'
   size?: number; // bytes
+  storageProvider?: 'gdrive' | 'b2';
+  b2Key?: string;
   ownerUserId: mongoose.Types.ObjectId;
   parentId?: string;
   rootId?: string;
@@ -21,6 +23,8 @@ const fileMetadataSchema = new Schema<IFileMetadata>(
     name: { type: String, required: true },
     type: { type: String, required: true },
     size: { type: Number },
+    storageProvider: { type: String, enum: ['gdrive', 'b2'], default: 'gdrive', index: true },
+    b2Key: { type: String },
     ownerUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     parentId: { type: String },
     rootId: { type: String, index: true },

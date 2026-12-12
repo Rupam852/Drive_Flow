@@ -5,14 +5,36 @@ import multer from 'multer';
 const zipLib = require('archiver') as any;
 import drive from '../config/googleDrive';
 import { FileMetadata } from '../models/FileMetadata';
+import { StorageConfig } from '../models/StorageConfig';
 import { ActivityLog } from '../models/ActivityLog';
 import { User } from '../models/User';
 import { logActivity } from '../utils/logger';
 import { AuthRequest } from '../middleware/authMiddleware';
 import mongoose from 'mongoose';
 import { sendCustomEmail, buildDriveFlowEmailHtml, cleanEmailSubject } from '../utils/mailer';
+import {
+  isB2Configured,
+  getB2PresignedUploadUrl,
+  getB2PresignedDownloadUrl,
+  uploadBufferToB2,
+  getB2ObjectStream,
+  deleteB2Object,
+} from '../config/backblazeB2';
 
 const DRIVE_FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID as string;
+const B2_ROOT_ID = 'B2_ROOT';
+const B2_QUOTA_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB free tier
+
+const getOrCreateStorageConfig = async () => {
+  let config = await StorageConfig.findOne();
+  if (!config) {
+    config = await StorageConfig.create({
+      adminDefaultStorage: 'b2',
+      userStorageVisibility: 'both',
+    });
+  }
+  return config;
+};
 
 // Use memory storage so we can stream to Drive
 export const upload = multer({ storage: multer.memoryStorage() });
@@ -33,7 +55,10 @@ const bufferToStream = (buffer: Buffer) => {
 const verifyFileAccess = async (fileId: string, req: Request): Promise<any> => {
   // Failsafe for Root folder
   if (fileId === DRIVE_FOLDER_ID || fileId === 'ROOT') {
-    return { fileId: DRIVE_FOLDER_ID, name: 'Root', type: 'application/vnd.google-apps.folder', isHidden: false };
+    return { fileId: DRIVE_FOLDER_ID, name: 'Root', type: 'application/vnd.google-apps.folder', isHidden: false, storageProvider: 'gdrive' };
+  }
+  if (fileId === B2_ROOT_ID) {
+    return { fileId: B2_ROOT_ID, name: 'Backblaze B2 Root', type: 'application/vnd.google-apps.folder', isHidden: false, storageProvider: 'b2' };
   }
 
   const meta = await FileMetadata.findOne({ fileId, status: 'active' });
@@ -92,39 +117,104 @@ const createFolderSizeCalculator = async () => {
 
 
 // @desc  List all files/folders
-// @route GET /api/files?parentId=xxx
+// @route GET /api/files?parentId=xxx&provider=b2|gdrive|all
 export const listFiles = async (req: Request, res: Response) => {
   try {
-    let parentId = (req.query.parentId as string) || DRIVE_FOLDER_ID;
-    
-    // Failsafe for missing or literal 'undefined'/'null' passed from frontend
-    if (!parentId || parentId === 'undefined' || parentId === 'null' || parentId === 'ROOT' || parentId.trim() === '') {
-      parentId = DRIVE_FOLDER_ID;
+    const isAdmin = (req as any).user?.role === 'admin';
+    let provider = (req.query.provider as string) || '';
+    if (!provider) {
+      const cfg = await getOrCreateStorageConfig();
+      provider = isAdmin
+        ? cfg.adminDefaultStorage
+        : cfg.userStorageVisibility === 'both'
+          ? 'all'
+          : cfg.userStorageVisibility;
     }
-    // Remove any accidental quotes or whitespace
-    parentId = parentId.replace(/['"]/g, '').trim();
 
-    console.log(`[listFiles] Requesting files for parentId: ${parentId}`);
-    let files: any[] = [];
-    try {
-      const driveRes = await drive.files.list({
-        q: `'${parentId}' in parents and trashed = false`,
-        fields: 'files(id, name, mimeType, size, createdTime, modifiedTime, webViewLink)',
-        orderBy: 'folder,name',
-      });
-      files = driveRes.data.files || [];
-    } catch (driveError) {
-      console.error('[listFiles] Google Drive list failed, falling back to local DB cache:', (driveError as Error).message);
-      // Fallback: Query MongoDB FileMetadata!
-      const dbFiles = await FileMetadata.find({ parentId: parentId, status: 'active' }).lean();
-      files = dbFiles.map(f => ({
+    let rawParentId = (req.query.parentId as string) || '';
+    const isRootRequest =
+      !rawParentId ||
+      rawParentId === 'undefined' ||
+      rawParentId === 'null' ||
+      rawParentId === 'ROOT' ||
+      rawParentId === B2_ROOT_ID ||
+      rawParentId === DRIVE_FOLDER_ID ||
+      rawParentId.trim() === '';
+
+    let parentId = rawParentId.replace(/['"]/g, '').trim();
+    if (!parentId || parentId === 'undefined' || parentId === 'null' || parentId === 'ROOT') {
+      parentId = provider === 'b2' ? B2_ROOT_ID : DRIVE_FOLDER_ID;
+    }
+
+    const mapDbItems = (dbFiles: any[], prov: 'b2' | 'gdrive') =>
+      dbFiles.map((f) => ({
         id: f.fileId,
         name: f.name,
         mimeType: f.type,
         size: f.size?.toString() || '0',
-        modifiedTime: f.updatedAt ? f.updatedAt.toISOString() : f.createdAt ? f.createdAt.toISOString() : new Date().toISOString(),
+        modifiedTime: f.updatedAt
+          ? f.updatedAt.toISOString()
+          : f.createdAt
+            ? f.createdAt.toISOString()
+            : new Date().toISOString(),
         webViewLink: f.webViewLink || '',
+        storageProvider: f.storageProvider || prov,
       }));
+
+    const listGdriveFolder = async (gParentId: string) => {
+      try {
+        const driveRes = await drive.files.list({
+          q: `'${gParentId}' in parents and trashed = false`,
+          fields: 'files(id, name, mimeType, size, createdTime, modifiedTime, webViewLink)',
+          orderBy: 'folder,name',
+        });
+        return (driveRes.data.files || []).map((f) => ({ ...f, storageProvider: 'gdrive' }));
+      } catch (driveError) {
+        console.error('[listFiles] Google Drive list failed, falling back to local DB cache:', (driveError as Error).message);
+        const dbFiles = await FileMetadata.find({
+          parentId: gParentId,
+          status: 'active',
+          storageProvider: { $ne: 'b2' },
+        }).lean();
+        return mapDbItems(dbFiles, 'gdrive');
+      }
+    };
+
+    const listB2Folder = async (bParentId: string) => {
+      const dbFiles = await FileMetadata.find({
+        parentId: bParentId,
+        storageProvider: 'b2',
+        status: 'active',
+      }).lean();
+      return mapDbItems(dbFiles, 'b2');
+    };
+
+    console.log(`[listFiles] parentId=${parentId}, provider=${provider}, isRoot=${isRootRequest}`);
+    let files: any[] = [];
+
+    if (isRootRequest) {
+      if (provider === 'b2') {
+        files = await listB2Folder(B2_ROOT_ID);
+      } else if (provider === 'all') {
+        const [b2Files, gdriveFiles] = await Promise.all([
+          listB2Folder(B2_ROOT_ID),
+          listGdriveFolder(DRIVE_FOLDER_ID),
+        ]);
+        files = [...b2Files, ...gdriveFiles];
+      } else {
+        files = await listGdriveFolder(DRIVE_FOLDER_ID);
+      }
+    } else {
+      // Specific subfolder: check whether it belongs to B2 or Google Drive
+      const parentMeta = parentId.startsWith('b2')
+        ? { storageProvider: 'b2' }
+        : await FileMetadata.findOne({ fileId: parentId }, 'storageProvider').lean();
+
+      if (parentMeta?.storageProvider === 'b2') {
+        files = await listB2Folder(parentId);
+      } else {
+        files = await listGdriveFolder(parentId);
+      }
     }
 
     // Sort: Folders first, then Natural Sort by name
@@ -135,9 +225,6 @@ export const listFiles = async (req: Request, res: Response) => {
       if (!aIsFolder && bIsFolder) return 1;
       return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
     });
-
-    // Determine if requester is admin
-    const isAdmin = (req as any).user?.role === 'admin';
 
     // Fetch hidden status from DB for all files in this folder
     const fileIds = files.map(f => f.id).filter(Boolean) as string[];
@@ -183,11 +270,44 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       res.status(400).json({ message: 'No file uploaded' });
       return;
     }
-    let parentId = (req.body.parentId as string) || DRIVE_FOLDER_ID;
-    if (parentId === 'ROOT') parentId = DRIVE_FOLDER_ID;
+    const requestedProvider = (req.body.provider as string) || '';
+    let parentId = (req.body.parentId as string) || (requestedProvider === 'b2' ? B2_ROOT_ID : DRIVE_FOLDER_ID);
+    if (parentId === 'ROOT') parentId = requestedProvider === 'b2' ? B2_ROOT_ID : DRIVE_FOLDER_ID;
 
     // Verify parent folder access
-    await verifyFileAccess(parentId, req);
+    const parentMeta = await verifyFileAccess(parentId, req);
+    const useB2 = requestedProvider === 'b2' || parentId === B2_ROOT_ID || parentMeta?.storageProvider === 'b2';
+
+    if (useB2) {
+      const fileId = `b2_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const safeName = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const b2Key = `files/${fileId}_${safeName}`;
+      await uploadBufferToB2(b2Key, req.file.buffer, req.file.mimetype);
+
+      await FileMetadata.create({
+        fileId,
+        name: req.file.originalname,
+        type: req.file.mimetype || 'application/octet-stream',
+        size: req.file.size || req.file.buffer.length,
+        ownerUserId: req.user?._id,
+        parentId: parentId === DRIVE_FOLDER_ID ? B2_ROOT_ID : parentId,
+        rootId: B2_ROOT_ID,
+        storageProvider: 'b2',
+        b2Key,
+        status: 'active',
+        webViewLink: '',
+      });
+
+      await logActivity((req as any).user?._id, 'upload', `Uploaded file to Backblaze B2: ${req.file.originalname}`);
+      res.status(201).json({
+        id: fileId,
+        name: req.file.originalname,
+        mimeType: req.file.mimetype,
+        size: String(req.file.size || req.file.buffer.length),
+        storageProvider: 'b2',
+      });
+      return;
+    }
 
     const response = await drive.files.create({
       requestBody: {
@@ -209,13 +329,14 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       ownerUserId: req.user?._id,
       parentId,
       rootId: DRIVE_FOLDER_ID,
+      storageProvider: 'gdrive',
       status: 'active',
       webViewLink: response.data.webViewLink ?? '',
     });
 
     await logActivity((req as any).user?._id, 'upload', `Uploaded file: ${req.file?.originalname}`);
 
-    res.status(201).json(response.data);
+    res.status(201).json({ ...response.data, storageProvider: 'gdrive' });
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
   }
@@ -225,12 +346,37 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
 // @route POST /api/files/folder
 export const createFolder = async (req: AuthRequest, res: Response) => {
   try {
-    let { name, parentId } = req.body;
-    let parent = parentId || DRIVE_FOLDER_ID;
-    if (parent === 'ROOT') parent = DRIVE_FOLDER_ID;
+    let { name, parentId, provider } = req.body;
+    let parent = parentId || (provider === 'b2' ? B2_ROOT_ID : DRIVE_FOLDER_ID);
+    if (parent === 'ROOT') parent = provider === 'b2' ? B2_ROOT_ID : DRIVE_FOLDER_ID;
 
     // Verify parent folder access
-    await verifyFileAccess(parent, req);
+    const parentMeta = await verifyFileAccess(parent, req);
+    const useB2 = provider === 'b2' || parent === B2_ROOT_ID || parentMeta?.storageProvider === 'b2';
+
+    if (useB2) {
+      const folderId = `b2folder_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const finalParent = parent === DRIVE_FOLDER_ID ? B2_ROOT_ID : parent;
+      await FileMetadata.create({
+        fileId: folderId,
+        name: name || 'Untitled Folder',
+        type: 'application/vnd.google-apps.folder',
+        ownerUserId: req.user?._id,
+        parentId: finalParent,
+        rootId: B2_ROOT_ID,
+        storageProvider: 'b2',
+        status: 'active',
+      });
+
+      await logActivity((req as any).user?._id, 'create_folder', `Created B2 folder: ${name}`);
+      res.status(201).json({
+        id: folderId,
+        name: name || 'Untitled Folder',
+        mimeType: 'application/vnd.google-apps.folder',
+        storageProvider: 'b2',
+      });
+      return;
+    }
 
     const response = await drive.files.create({
       requestBody: {
@@ -248,12 +394,13 @@ export const createFolder = async (req: AuthRequest, res: Response) => {
       ownerUserId: req.user?._id,
       parentId: parent,
       rootId: DRIVE_FOLDER_ID,
+      storageProvider: 'gdrive',
       status: 'active',
     });
 
     await logActivity((req as any).user?._id, 'create_folder', `Created folder: ${name}`);
 
-    res.status(201).json(response.data);
+    res.status(201).json({ ...response.data, storageProvider: 'gdrive' });
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
   }
@@ -309,6 +456,13 @@ export const renameFile = async (req: Request, res: Response) => {
     const oldMeta = await verifyFileAccess(fileId, req);
     const oldName = oldMeta.name;
 
+    if (oldMeta.storageProvider === 'b2') {
+      await FileMetadata.findOneAndUpdate({ fileId }, { name });
+      await logActivity((req as any).user?._id, 'rename', `Renamed item: "${oldName}" to "${name}"`);
+      res.json({ id: fileId, name });
+      return;
+    }
+
     const response = await (drive.files.update as any)({
       fileId,
       requestBody: { name },
@@ -327,37 +481,43 @@ export const renameFile = async (req: Request, res: Response) => {
 export const moveFiles = async (req: Request, res: Response) => {
   try {
     const { fileIds, targetParentId, newParentId } = req.body;
-    let targetId = targetParentId || newParentId;
+    let rawTargetId = targetParentId || newParentId;
+    const isRootTarget = !rawTargetId || rawTargetId === 'ROOT' || rawTargetId === 'root' || rawTargetId === 'null' || rawTargetId === 'undefined';
 
-    // Failsafe for Root folder ID translation
-    if (!targetId || targetId === 'ROOT' || targetId === 'root' || targetId === 'null' || targetId === 'undefined') {
-      targetId = DRIVE_FOLDER_ID;
+    let targetId = isRootTarget ? DRIVE_FOLDER_ID : rawTargetId;
+    if (!isRootTarget) {
+      await verifyFileAccess(targetId, req);
     }
-
-    // Verify target parent folder access
-    await verifyFileAccess(targetId, req);
 
     const results = [];
 
     for (const fileId of fileIds as string[]) {
       // Verify source file access
-      await verifyFileAccess(fileId, req);
+      const srcMeta = await verifyFileAccess(fileId, req);
 
+      if (srcMeta.storageProvider === 'b2') {
+        const b2Target = isRootTarget ? B2_ROOT_ID : targetId;
+        await FileMetadata.findOneAndUpdate({ fileId }, { parentId: b2Target });
+        results.push({ id: fileId, parents: [b2Target] });
+        continue;
+      }
+
+      const gdriveTarget = isRootTarget ? DRIVE_FOLDER_ID : targetId;
       const fileData = await (drive.files.get as any)({ fileId, fields: 'parents' });
       const previousParents = ((fileData.data.parents as string[]) || []).join(',');
 
       const response = await (drive.files.update as any)({
         fileId,
-        addParents: targetId,
+        addParents: gdriveTarget,
         removeParents: previousParents,
         fields: 'id, parents',
       });
-      await FileMetadata.findOneAndUpdate({ fileId }, { parentId: targetId });
+      await FileMetadata.findOneAndUpdate({ fileId }, { parentId: gdriveTarget });
       results.push(response.data);
     }
 
-    const targetFolder = await FileMetadata.findOne({ fileId: targetId }, 'name');
-    const targetName = targetId === DRIVE_FOLDER_ID ? 'Root' : (targetFolder ? targetFolder.name : 'Folder');
+    const targetFolder = !isRootTarget ? await FileMetadata.findOne({ fileId: targetId }, 'name') : null;
+    const targetName = isRootTarget ? 'Root' : (targetFolder ? targetFolder.name : 'Folder');
     const filesToMove = await FileMetadata.find({ fileId: { $in: fileIds } }, 'name');
     const fileNames = filesToMove.map(f => `"${f.name}"`).join(', ');
 
@@ -398,8 +558,9 @@ export const trashFiles = async (req: Request, res: Response) => {
     }
 
     // Verify file access for each requested ID
+    const metas: any[] = [];
     for (const id of fileIds) {
-      await verifyFileAccess(id, req);
+      metas.push(await verifyFileAccess(id, req));
     }
 
     // Get all children recursively if any of these are folders
@@ -409,8 +570,10 @@ export const trashFiles = async (req: Request, res: Response) => {
     const filesToTrash = await FileMetadata.find({ fileId: { $in: fileIds } }, 'name');
     const fileNames = filesToTrash.map(f => `"${f.name}"`).join(', ');
 
-    for (const id of fileIds) {
-      await drive.files.update({ fileId: id, requestBody: { trashed: true } });
+    for (const meta of metas) {
+      if (meta.storageProvider !== 'b2') {
+        await drive.files.update({ fileId: meta.fileId, requestBody: { trashed: true } });
+      }
     }
     
     // Update metadata for everything
@@ -433,11 +596,80 @@ export const downloadFile = async (req: Request, res: Response) => {
     const fileId = req.params['id'] as string;
     
     // Verify file exists and is authorized for this user
-    await verifyFileAccess(fileId, req);
+    const accessMeta = await verifyFileAccess(fileId, req);
+
+    const isInline = req.query['inline'] === 'true';
+
+    if (accessMeta.storageProvider === 'b2') {
+      const isFolder = accessMeta.type === 'application/vnd.google-apps.folder' || accessMeta.type === 'folder';
+      const actionType = isInline ? 'preview' : 'download';
+      const actionDesc = isInline ? `Previewed B2 File: ${accessMeta.name}` : `Downloaded B2 ${isFolder ? 'Folder ZIP' : 'File'}: ${accessMeta.name}`;
+      logActivity((req as any).user?._id, actionType, actionDesc).catch(console.error);
+
+      if (isFolder) {
+        const archive = zipLib('zip', { zlib: { level: 9 } });
+        res.setHeader('Content-Disposition', `attachment; filename="${accessMeta.name}.zip"`);
+        res.setHeader('Content-Type', 'application/zip');
+        archive.pipe(res);
+
+        const addB2FolderToZip = async (fId: string, zip: any, folderPath: string) => {
+          const items = await FileMetadata.find({ parentId: fId, status: 'active' });
+          for (const item of items) {
+            const itemPath = folderPath + item.name;
+            const itemIsFolder = item.type === 'application/vnd.google-apps.folder' || item.type === 'folder';
+            if (itemIsFolder) {
+              await addB2FolderToZip(item.fileId, zip, itemPath + '/');
+            } else if (item.b2Key) {
+              try {
+                const stream = await getB2ObjectStream(item.b2Key);
+                zip.append(stream, { name: itemPath });
+              } catch (err) {
+                console.error(`Error adding B2 file ${item.fileId} to ZIP:`, err);
+              }
+            }
+          }
+        };
+
+        await addB2FolderToZip(fileId, archive, '');
+        await archive.finalize();
+        return;
+      }
+
+      if (!accessMeta.b2Key) {
+        res.status(404).json({ message: 'B2 object key missing' });
+        return;
+      }
+
+      if (req.query.redirect === 'true') {
+        const presignedUrl = await getB2PresignedDownloadUrl(
+          accessMeta.b2Key,
+          accessMeta.name,
+          accessMeta.type || 'application/octet-stream',
+          isInline
+        );
+        res.redirect(302, presignedUrl);
+        return;
+      }
+
+      const b2Stream = await getB2ObjectStream(accessMeta.b2Key);
+      const safeName = encodeURIComponent(accessMeta.name);
+      const disposition = isInline ? 'inline' : `attachment; filename="${safeName}"; filename*=UTF-8''${safeName}`;
+      res.setHeader('Content-Disposition', disposition);
+      res.setHeader('Content-Type', accessMeta.type || 'application/octet-stream');
+      if (isInline) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+      }
+      b2Stream.on('error', (err: any) => {
+        console.error('B2 download stream error:', err);
+        if (!res.headersSent) res.status(500).send('Download failed');
+      }).pipe(res);
+      return;
+    }
 
     const meta = await drive.files.get({ fileId, fields: 'id, name, mimeType' });
 
-    const isInline = req.query['inline'] === 'true';
     const isFolder = meta.data.mimeType === 'application/vnd.google-apps.folder';
     const actionType = isInline ? 'preview' : 'download';
     const actionDesc = isInline ? `Previewed File: ${meta.data.name}` : `Downloaded ${isFolder ? 'Folder ZIP' : 'File'}: ${meta.data.name}`;
@@ -642,85 +874,102 @@ export const downloadFile = async (req: Request, res: Response) => {
 };
 
 // @desc  Get drive storage stats
-// @route GET /api/files/stats
+// @route GET /api/files/stats?provider=b2|gdrive|all
 export const getDriveStats = async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user?._id;
-
-    // ONE-TIME CLEANUP: If user is seeing ghost files, we purge active records and re-sync
-    if (req.query.cleanup === 'true') {
-      console.log('[getDriveStats] Performing Deep Clean...');
-      await FileMetadata.deleteMany({ rootId: DRIVE_FOLDER_ID });
-    }
-
-    // Helper to sync Drive files to DB recursively and CLEAN UP missing files
-    const syncDriveData = async (parentId: string, userId: string, rootId: string) => {
-      try {
-        const driveRes = await drive.files.list({
-          q: `'${parentId}' in parents`,
-          fields: 'files(id, name, mimeType, size, webViewLink, trashed)',
-        });
-
-        const driveFiles = driveRes.data.files || [];
-        const driveFileIds = driveFiles.map(f => f.id).filter((id): id is string => !!id);
-
-        // 1. Mark files as trashed if they are in DB but no longer in this Drive folder
-        // (This part is still useful if a file was moved out of our managed folder)
-        const trashedFromDrive = await FileMetadata.find(
-          { parentId: String(parentId), status: 'active', fileId: { $nin: driveFileIds } },
-          'fileId type'
-        );
-
-        if (trashedFromDrive.length > 0) {
-          const trashedIds = trashedFromDrive.map(f => f.fileId);
-          const nestedIds = await getAllChildIds(trashedIds);
-          const allToTrash = [...trashedIds, ...nestedIds];
-          
-          await FileMetadata.updateMany(
-            { fileId: { $in: allToTrash } },
-            { status: 'trashed' }
-          );
-        }
-
-        // 2. Update/Insert found files
-        for (const file of driveFiles) {
-          await FileMetadata.findOneAndUpdate(
-            { fileId: file.id },
-            {
-              fileId: file.id,
-              name: file.name,
-              type: file.mimeType,
-              size: file.size ? parseInt(file.size) : 0,
-              parentId: parentId,
-              rootId: rootId,
-              ownerUserId: new mongoose.Types.ObjectId(userId),
-              status: file.trashed ? 'trashed' : 'active',
-              webViewLink: file.webViewLink || ''
-            },
-            { upsert: true }
-          );
-
-          if (file.mimeType === 'application/vnd.google-apps.folder') {
-            await syncDriveData(file.id!, userId, rootId);
-          }
-        }
-      } catch (error) {
-        console.error('Sync error:', error);
-      }
-    };
-
-    // Trigger sync
-    if (req.query.cleanup === 'true') {
-      console.log('[getDriveStats] Awaiting deep clean synchronization...');
-      await syncDriveData(DRIVE_FOLDER_ID, userId, DRIVE_FOLDER_ID);
-    } else {
-      syncDriveData(DRIVE_FOLDER_ID, userId, DRIVE_FOLDER_ID).catch(err => console.error("Background sync failed", err));
-    }
-
     const isAdmin = (req as any).user?.role === 'admin';
 
-    // Calculate usedBytes from our LOCAL DB (Sum of all managed active files)
-    const statsMatch: any = { rootId: DRIVE_FOLDER_ID, status: 'active', type: { $nin: ['application/vnd.google-apps.folder', 'folder'] } };
+    let provider = (req.query.provider as string) || '';
+    if (!provider) {
+      const cfg = await getOrCreateStorageConfig();
+      provider = isAdmin
+        ? cfg.adminDefaultStorage
+        : cfg.userStorageVisibility === 'both'
+          ? 'all'
+          : cfg.userStorageVisibility;
+    }
+
+    // Only sync Google Drive if provider includes gdrive
+    if (provider !== 'b2') {
+      if (req.query.cleanup === 'true') {
+        console.log('[getDriveStats] Performing Deep Clean...');
+        await FileMetadata.deleteMany({ rootId: DRIVE_FOLDER_ID });
+      }
+
+      const syncDriveData = async (parentId: string, userId: string, rootId: string) => {
+        try {
+          const driveRes = await drive.files.list({
+            q: `'${parentId}' in parents`,
+            fields: 'files(id, name, mimeType, size, webViewLink, trashed)',
+          });
+
+          const driveFiles = driveRes.data.files || [];
+          const driveFileIds = driveFiles.map(f => f.id).filter((id): id is string => !!id);
+
+          const trashedFromDrive = await FileMetadata.find(
+            { parentId: String(parentId), status: 'active', storageProvider: { $ne: 'b2' }, fileId: { $nin: driveFileIds } },
+            'fileId type'
+          );
+
+          if (trashedFromDrive.length > 0) {
+            const trashedIds = trashedFromDrive.map(f => f.fileId);
+            const nestedIds = await getAllChildIds(trashedIds);
+            const allToTrash = [...trashedIds, ...nestedIds];
+
+            await FileMetadata.updateMany(
+              { fileId: { $in: allToTrash } },
+              { status: 'trashed' }
+            );
+          }
+
+          for (const file of driveFiles) {
+            await FileMetadata.findOneAndUpdate(
+              { fileId: file.id },
+              {
+                fileId: file.id,
+                name: file.name,
+                type: file.mimeType,
+                size: file.size ? parseInt(file.size) : 0,
+                parentId: parentId,
+                rootId: rootId,
+                storageProvider: 'gdrive',
+                ownerUserId: new mongoose.Types.ObjectId(userId),
+                status: file.trashed ? 'trashed' : 'active',
+                webViewLink: file.webViewLink || ''
+              },
+              { upsert: true }
+            );
+
+            if (file.mimeType === 'application/vnd.google-apps.folder') {
+              await syncDriveData(file.id!, userId, rootId);
+            }
+          }
+        } catch (error) {
+          console.error('Sync error:', error);
+        }
+      };
+
+      if (req.query.cleanup === 'true') {
+        console.log('[getDriveStats] Awaiting deep clean synchronization...');
+        await syncDriveData(DRIVE_FOLDER_ID, userId, DRIVE_FOLDER_ID);
+      } else {
+        syncDriveData(DRIVE_FOLDER_ID, userId, DRIVE_FOLDER_ID).catch(err => console.error("Background sync failed", err));
+      }
+    }
+
+    const rootFilter =
+      provider === 'b2'
+        ? B2_ROOT_ID
+        : provider === 'all'
+          ? { $in: [DRIVE_FOLDER_ID, B2_ROOT_ID] }
+          : DRIVE_FOLDER_ID;
+
+    const statsMatch: any = {
+      rootId: rootFilter,
+      status: 'active',
+      type: { $nin: ['application/vnd.google-apps.folder', 'folder'] }
+    };
     if (!isAdmin) {
       statsMatch.isHidden = { $ne: true };
     }
@@ -731,26 +980,28 @@ export const getDriveStats = async (req: Request, res: Response) => {
     ]);
     const usedBytes = statsResult.length > 0 ? statsResult[0].totalSize : 0;
 
-    // Set a VIRTUAL storage limit of exactly 5GB for our app
-    const limitBytes = 5368709120; // 5 GB in bytes (5 * 1024 * 1024 * 1024)
+    const limitBytes =
+      provider === 'b2'
+        ? B2_QUOTA_BYTES
+        : provider === 'all'
+          ? 5368709120 + B2_QUOTA_BYTES
+          : 5368709120;
 
-    // Count ALL Active Files recursively (Strictly excluding folders)
-    const fileCountQuery: any = { 
-      rootId: DRIVE_FOLDER_ID,
-      status: 'active', 
-      type: { $ne: 'application/vnd.google-apps.folder' } 
+    const fileCountQuery: any = {
+      rootId: rootFilter,
+      status: 'active',
+      type: { $ne: 'application/vnd.google-apps.folder' }
     };
     if (!isAdmin) {
       fileCountQuery.isHidden = { $ne: true };
     }
 
     const totalFiles = await FileMetadata.countDocuments(fileCountQuery);
-    
-    // Count ONLY Root Folders (immediate children of the main drive folder)
-    const folderCountQuery: any = { 
-      status: 'active', 
+
+    const folderCountQuery: any = {
+      status: 'active',
       type: 'application/vnd.google-apps.folder',
-      parentId: DRIVE_FOLDER_ID
+      parentId: rootFilter
     };
     if (!isAdmin) {
       folderCountQuery.isHidden = { $ne: true };
@@ -758,8 +1009,11 @@ export const getDriveStats = async (req: Request, res: Response) => {
 
     const totalFolders = await FileMetadata.countDocuments(folderCountQuery);
 
-    // File type breakdown
-    const typeBreakdownMatch: any = { rootId: DRIVE_FOLDER_ID, status: 'active', type: { $nin: ['application/vnd.google-apps.folder', 'folder'] } };
+    const typeBreakdownMatch: any = {
+      rootId: rootFilter,
+      status: 'active',
+      type: { $nin: ['application/vnd.google-apps.folder', 'folder'] }
+    };
     if (!isAdmin) {
       typeBreakdownMatch.isHidden = { $ne: true };
     }
@@ -771,11 +1025,12 @@ export const getDriveStats = async (req: Request, res: Response) => {
     ]);
 
     res.json({
-      used: usedBytes.toString(), 
+      used: usedBytes.toString(),
       limit: limitBytes.toString(),
       totalFiles,
       totalFolders,
       types: typesRes,
+      provider,
     });
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
@@ -797,8 +1052,9 @@ export const bulkDownload = async (req: Request, res: Response) => {
     }
 
     // Verify file access for each requested ID
+    const accessMap = new Map<string, any>();
     for (const id of fileIds) {
-      await verifyFileAccess(id, req);
+      accessMap.set(id, await verifyFileAccess(id, req));
     }
 
     const archive = zipLib('zip', { zlib: { level: 9 } });
@@ -811,7 +1067,7 @@ export const bulkDownload = async (req: Request, res: Response) => {
     archive.pipe(res);
 
     // Helper to get all files in a folder recursively
-    const getAllFilesInFolder = async (folderId: string, pathPrefix: string = ''): Promise<{ id: string, path: string, name: string, mimeType: string }[]> => {
+    const getAllFilesInFolder = async (folderId: string, pathPrefix: string = ''): Promise<{ id: string, path: string, name: string, mimeType: string, storageProvider?: string, b2Key?: string }[]> => {
       let results: any[] = [];
       const children = await FileMetadata.find({ parentId: folderId, status: 'active' });
       for (const child of children) {
@@ -819,16 +1075,28 @@ export const bulkDownload = async (req: Request, res: Response) => {
           const sub = await getAllFilesInFolder(child.fileId, `${pathPrefix}${child.name}/`);
           results = results.concat(sub);
         } else {
-          results.push({ id: child.fileId, path: pathPrefix, name: child.name, mimeType: child.type });
+          results.push({ id: child.fileId, path: pathPrefix, name: child.name, mimeType: child.type, storageProvider: child.storageProvider, b2Key: child.b2Key });
         }
       }
       return results;
     };
 
-    let filesToZip: { id: string, path: string, name: string, mimeType: string }[] = [];
+    let filesToZip: { id: string, path: string, name: string, mimeType: string, storageProvider?: string, b2Key?: string }[] = [];
 
     for (const fileId of fileIds) {
       try {
+        const accessMeta = accessMap.get(fileId);
+        if (accessMeta?.storageProvider === 'b2') {
+          const isFolder = accessMeta.type === 'application/vnd.google-apps.folder' || accessMeta.type === 'folder';
+          if (isFolder) {
+            const children = await getAllFilesInFolder(fileId, `${accessMeta.name}/`);
+            filesToZip = filesToZip.concat(children);
+          } else {
+            filesToZip.push({ id: fileId, path: '', name: accessMeta.name, mimeType: accessMeta.type, storageProvider: 'b2', b2Key: accessMeta.b2Key });
+          }
+          continue;
+        }
+
         const meta = await drive.files.get({ fileId, fields: 'id, name, mimeType' });
         const fileName = meta.data.name || 'file';
 
@@ -836,7 +1104,7 @@ export const bulkDownload = async (req: Request, res: Response) => {
           const children = await getAllFilesInFolder(fileId, `${fileName}/`);
           filesToZip = filesToZip.concat(children);
         } else {
-          filesToZip.push({ id: fileId, path: '', name: fileName, mimeType: meta.data.mimeType! });
+          filesToZip.push({ id: fileId, path: '', name: fileName, mimeType: meta.data.mimeType!, storageProvider: 'gdrive' });
         }
       } catch (err) {
         console.error(`Error resolving file/folder ${fileId}:`, err);
@@ -846,6 +1114,11 @@ export const bulkDownload = async (req: Request, res: Response) => {
     for (const file of filesToZip) {
       try {
         const fullPathName = file.path + file.name;
+        if (file.storageProvider === 'b2' && file.b2Key) {
+          const stream = await getB2ObjectStream(file.b2Key);
+          archive.append(stream, { name: fullPathName });
+          continue;
+        }
         const isGoogleDoc = file.mimeType?.startsWith('application/vnd.google-apps.');
         if (isGoogleDoc) {
           const exportRes: any = await drive.files.export(
@@ -873,7 +1146,7 @@ export const bulkDownload = async (req: Request, res: Response) => {
 };
 
 // @desc  Global deep search in MongoDB
-// @route GET /api/files/search?q=xyz
+// @route GET /api/files/search?q=xyz&provider=b2|gdrive|all
 export const searchFiles = async (req: Request, res: Response) => {
   try {
     const q = req.query.q as string;
@@ -882,18 +1155,32 @@ export const searchFiles = async (req: Request, res: Response) => {
       return;
     }
 
-    // Case-insensitive substring match is usually better for files
     const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(escaped, 'i');
 
     const isAdmin = (req as any).user?.role === 'admin';
+    let provider = (req.query.provider as string) || '';
+    if (!provider) {
+      const cfg = await getOrCreateStorageConfig();
+      provider = isAdmin
+        ? cfg.adminDefaultStorage
+        : cfg.userStorageVisibility === 'both'
+          ? 'all'
+          : cfg.userStorageVisibility;
+    }
+
+    const rootFilter =
+      provider === 'b2'
+        ? B2_ROOT_ID
+        : provider === 'all'
+          ? { $in: [DRIVE_FOLDER_ID, B2_ROOT_ID] }
+          : DRIVE_FOLDER_ID;
 
     const query: any = {
-      rootId: DRIVE_FOLDER_ID,
+      rootId: rootFilter,
       status: 'active',
       name: { $regex: regex }
     };
-    // Non-admin users cannot see hidden files in search
     if (!isAdmin) {
       query.isHidden = { $ne: true };
     }
@@ -915,6 +1202,7 @@ export const searchFiles = async (req: Request, res: Response) => {
         modifiedTime: (f as any).updatedAt || new Date().toISOString(),
         isHidden: isAdmin ? f.isHidden : undefined,
         webViewLink: f.webViewLink || '',
+        storageProvider: f.storageProvider || 'gdrive',
       };
     });
 
@@ -953,7 +1241,9 @@ export const getUserActivityLogs = async (req: AuthRequest, res: Response) => {
 // @desc  Get all trashed files
 export const getTrashedFiles = async (req: Request, res: Response) => {
   try {
-    const query = DRIVE_FOLDER_ID ? { rootId: DRIVE_FOLDER_ID, status: 'trashed' } : { status: 'trashed' };
+    const query = DRIVE_FOLDER_ID
+      ? { rootId: { $in: [DRIVE_FOLDER_ID, B2_ROOT_ID] }, status: 'trashed' }
+      : { status: 'trashed' };
     const rootTrashedMetas = await FileMetadata.find(query).lean();
 
     // If no trashed items in DB, return [] instantly without calling Google Drive API
@@ -962,7 +1252,26 @@ export const getTrashedFiles = async (req: Request, res: Response) => {
     }
 
     const rootTrashedIds = new Set(rootTrashedMetas.map(m => m.fileId));
+    const b2TrashedMetas = rootTrashedMetas.filter(m => m.storageProvider === 'b2');
+    const gdriveTrashedMetas = rootTrashedMetas.filter(m => m.storageProvider !== 'b2');
 
+    const topLevelB2Trash = b2TrashedMetas
+      .filter(meta => !meta.parentId || !rootTrashedIds.has(meta.parentId))
+      .map(meta => ({
+        id: meta.fileId,
+        name: meta.name || 'Untitled',
+        mimeType: meta.type,
+        size: meta.size?.toString() || '0',
+        modifiedTime: meta.updatedAt ? meta.updatedAt.toISOString() : meta.createdAt ? meta.createdAt.toISOString() : new Date().toISOString(),
+        parents: meta.parentId ? [meta.parentId] : [],
+        storageProvider: 'b2',
+      }));
+
+    if (gdriveTrashedMetas.length === 0) {
+      return res.json(topLevelB2Trash);
+    }
+
+    const gdriveTrashedIdSet = new Set(gdriveTrashedMetas.map(m => m.fileId));
     let allFiles: any[] = [];
     try {
       const filesRes = await drive.files.list({
@@ -977,30 +1286,30 @@ export const getTrashedFiles = async (req: Request, res: Response) => {
 
     if (allFiles.length > 0) {
       const trashedIds = new Set(allFiles.map(f => f.id));
-      const topLevelTrash = allFiles.filter(f => {
-        if (!f.id || !rootTrashedIds.has(f.id)) return false;
-        if (!f.parents || f.parents.length === 0) return true;
-        return !f.parents.some((parentId: string) => trashedIds.has(parentId));
-      });
-      return res.json(topLevelTrash);
+      const topLevelGdriveTrash = allFiles
+        .filter(f => {
+          if (!f.id || !gdriveTrashedIdSet.has(f.id)) return false;
+          if (!f.parents || f.parents.length === 0) return true;
+          return !f.parents.some((parentId: string) => trashedIds.has(parentId));
+        })
+        .map(f => ({ ...f, storageProvider: 'gdrive' }));
+      return res.json([...topLevelB2Trash, ...topLevelGdriveTrash]);
     }
 
     // Fallback: Construct topLevelTrash directly from DB metadata
-    const topLevelDbTrash = rootTrashedMetas
-      .filter(meta => {
-        if (!meta.parentId) return true;
-        return !rootTrashedIds.has(meta.parentId);
-      })
+    const topLevelDbGdriveTrash = gdriveTrashedMetas
+      .filter(meta => !meta.parentId || !rootTrashedIds.has(meta.parentId))
       .map(meta => ({
         id: meta.fileId,
         name: meta.name || 'Untitled',
         mimeType: meta.type,
         size: meta.size?.toString() || '0',
         modifiedTime: meta.updatedAt ? meta.updatedAt.toISOString() : meta.createdAt ? meta.createdAt.toISOString() : new Date().toISOString(),
-        parents: meta.parentId ? [meta.parentId] : []
+        parents: meta.parentId ? [meta.parentId] : [],
+        storageProvider: 'gdrive',
       }));
 
-    res.json(topLevelDbTrash);
+    res.json([...topLevelB2Trash, ...topLevelDbGdriveTrash]);
   } catch (error) {
     console.error('[getTrashedFiles] Error:', error);
     res.status(500).json({ message: (error as Error).message });
@@ -1011,7 +1320,10 @@ export const getTrashedFiles = async (req: Request, res: Response) => {
 export const restoreFile = async (req: Request, res: Response) => {
   try {
     const fileId = req.params['id'] as string;
-    await drive.files.update({ fileId, requestBody: { trashed: false } });
+    const existing = await FileMetadata.findOne({ fileId });
+    if (existing?.storageProvider !== 'b2') {
+      await drive.files.update({ fileId, requestBody: { trashed: false } });
+    }
     const meta = await FileMetadata.findOneAndUpdate({ fileId }, { status: 'active' });
     const name = meta ? meta.name : 'Untitled';
     await logActivity((req as any).user?._id, 'restore', `Restored item: "${name}"`);
@@ -1029,12 +1341,15 @@ export const restoreBulk = async (req: Request, res: Response) => {
       res.status(400).json({ message: 'Invalid request' });
       return;
     }
+    const metas = await FileMetadata.find({ fileId: { $in: fileIds } });
+    const metaMap = new Map(metas.map(m => [m.fileId, m]));
     for (const id of fileIds) {
-      await drive.files.update({ fileId: id, requestBody: { trashed: false } });
+      if (metaMap.get(id)?.storageProvider !== 'b2') {
+        await drive.files.update({ fileId: id, requestBody: { trashed: false } });
+      }
       await FileMetadata.findOneAndUpdate({ fileId: id }, { status: 'active' });
     }
-    const restoredMetas = await FileMetadata.find({ fileId: { $in: fileIds } }, 'name');
-    const names = restoredMetas.map(m => `"${m.name}"`).join(', ');
+    const names = metas.map(m => `"${m.name}"`).join(', ');
     await logActivity((req as any).user?._id, 'bulk_restore', `Restored ${fileIds.length} items (${names})`);
     res.json({ message: 'Items restored' });
   } catch (error) {
@@ -1045,11 +1360,11 @@ export const restoreBulk = async (req: Request, res: Response) => {
 // @desc  Restore all items from trash
 export const restoreAll = async (req: Request, res: Response) => {
   try {
-    // We need to find all trashed items first to update them in Drive one by one
-    // (Drive API doesn't have a bulk restore for specific items easily without knowing IDs)
     const trashed = await FileMetadata.find({ status: 'trashed' });
     for (const item of trashed) {
-      await drive.files.update({ fileId: item.fileId, requestBody: { trashed: false } });
+      if (item.storageProvider !== 'b2') {
+        await drive.files.update({ fileId: item.fileId, requestBody: { trashed: false } });
+      }
       item.status = 'active';
       await item.save();
     }
@@ -1072,15 +1387,25 @@ export const deletePermanently = async (req: Request, res: Response) => {
     const allNestedIds = await getAllChildIds(fileIds);
     const idsToDelete = [...fileIds, ...allNestedIds];
 
-    const deletedMetas = await FileMetadata.find({ fileId: { $in: fileIds } }, 'name');
-    const names = deletedMetas.map(m => `"${m.name}"`).join(', ');
+    const allMetas = await FileMetadata.find({ fileId: { $in: idsToDelete } });
+    const topMetas = allMetas.filter(m => fileIds.includes(m.fileId));
+    const names = topMetas.map(m => `"${m.name}"`).join(', ');
 
-    for (const id of fileIds) {
-      try {
-        await drive.files.delete({ fileId: id });
-      } catch (e) {
-        // If file already deleted in Drive, just continue
-        console.warn(`Drive delete failed for ${id}:`, (e as Error).message);
+    for (const meta of allMetas) {
+      if (meta.storageProvider === 'b2') {
+        if (meta.b2Key) {
+          try {
+            await deleteB2Object(meta.b2Key);
+          } catch (e) {
+            console.warn(`B2 delete failed for ${meta.b2Key}:`, (e as Error).message);
+          }
+        }
+      } else if (fileIds.includes(meta.fileId)) {
+        try {
+          await drive.files.delete({ fileId: meta.fileId });
+        } catch (e) {
+          console.warn(`Drive delete failed for ${meta.fileId}:`, (e as Error).message);
+        }
       }
     }
 
@@ -1096,19 +1421,26 @@ export const deletePermanently = async (req: Request, res: Response) => {
 // @desc  Empty trash bin
 export const emptyTrash = async (req: Request, res: Response) => {
   try {
-    const trashedFiles = await FileMetadata.find({ rootId: DRIVE_FOLDER_ID, status: 'trashed' });
+    const trashedFiles = await FileMetadata.find({
+      rootId: { $in: [DRIVE_FOLDER_ID, B2_ROOT_ID] },
+      status: 'trashed',
+    });
     
     let deletedCount = 0;
     for (const file of trashedFiles) {
       try {
-        await drive.files.delete({ fileId: file.fileId });
+        if (file.storageProvider === 'b2') {
+          if (file.b2Key) await deleteB2Object(file.b2Key);
+        } else {
+          await drive.files.delete({ fileId: file.fileId });
+        }
         deletedCount++;
       } catch (e) {
-        console.warn(`Drive delete failed for ${file.fileId}:`, (e as Error).message);
+        console.warn(`Delete failed for ${file.fileId}:`, (e as Error).message);
       }
     }
     
-    await FileMetadata.deleteMany({ rootId: DRIVE_FOLDER_ID, status: 'trashed' });
+    await FileMetadata.deleteMany({ rootId: { $in: [DRIVE_FOLDER_ID, B2_ROOT_ID] }, status: 'trashed' });
     await logActivity((req as any).user?._id, 'empty_trash', `Permanently deleted ${deletedCount} items from trash bin`);
     res.json({ message: 'Trash emptied' });
   } catch (error) {
@@ -1214,17 +1546,31 @@ export const deleteUser = async (req: Request, res: Response) => {
   }
 };
 
-// @desc  Get a resumable upload session URL from Google Drive
+// @desc  Get a resumable upload session URL from Google Drive OR presigned PUT URL from Backblaze B2
 // @route POST /api/files/upload-session
 export const getUploadSession = async (req: AuthRequest, res: Response) => {
   try {
-    const { name, mimeType, parentId, size } = req.body;
+    const { name, mimeType, parentId, size, provider } = req.body;
     if (!name || !mimeType) {
       res.status(400).json({ message: 'Name and mimeType are required' });
       return;
     }
-    let targetParentId = parentId || DRIVE_FOLDER_ID;
-    if (targetParentId === 'ROOT') targetParentId = DRIVE_FOLDER_ID;
+    let targetParentId = parentId || (provider === 'b2' ? B2_ROOT_ID : DRIVE_FOLDER_ID);
+    if (targetParentId === 'ROOT') targetParentId = provider === 'b2' ? B2_ROOT_ID : DRIVE_FOLDER_ID;
+
+    const parentMeta = targetParentId !== B2_ROOT_ID && targetParentId !== DRIVE_FOLDER_ID
+      ? await FileMetadata.findOne({ fileId: targetParentId }, 'storageProvider').lean()
+      : null;
+
+    const useB2 = provider === 'b2' || targetParentId === B2_ROOT_ID || parentMeta?.storageProvider === 'b2';
+    if (useB2) {
+      const fileId = `b2_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const safeName = String(name).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const b2Key = `files/${fileId}_${safeName}`;
+      const uploadUrl = await getB2PresignedUploadUrl(b2Key, mimeType);
+      res.json({ uploadUrl, fileId, b2Key, storageProvider: 'b2' });
+      return;
+    }
 
     const { auth } = require('../config/googleDrive');
     const { token } = await auth.getAccessToken();
@@ -1248,7 +1594,7 @@ export const getUploadSession = async (req: AuthRequest, res: Response) => {
       throw new Error('Google Drive did not return an upload URL');
     }
     
-    res.json({ uploadUrl });
+    res.json({ uploadUrl, storageProvider: 'gdrive' });
   } catch (error) {
     console.error('Upload session error:', error);
     res.status(500).json({ message: (error as Error).message });
@@ -1291,9 +1637,12 @@ export const uploadProxy = async (req: AuthRequest, res: Response) => {
 // @route POST /api/files/upload-complete
 export const finalizeUpload = async (req: AuthRequest, res: Response) => {
   try {
-    const { fileId, name, mimeType, size, parentId } = req.body;
-    let targetParentId = parentId || DRIVE_FOLDER_ID;
-    if (targetParentId === 'ROOT') targetParentId = DRIVE_FOLDER_ID;
+    const { fileId, name, mimeType, size, parentId, provider, b2Key } = req.body;
+    const isB2 = provider === 'b2' || !!b2Key || String(fileId).startsWith('b2_');
+    let targetParentId = parentId || (isB2 ? B2_ROOT_ID : DRIVE_FOLDER_ID);
+    if (targetParentId === 'ROOT' || (isB2 && targetParentId === DRIVE_FOLDER_ID)) {
+      targetParentId = isB2 ? B2_ROOT_ID : DRIVE_FOLDER_ID;
+    }
 
     await FileMetadata.create({
       fileId,
@@ -1302,13 +1651,15 @@ export const finalizeUpload = async (req: AuthRequest, res: Response) => {
       size: Number(size || 0),
       ownerUserId: req.user?._id,
       parentId: targetParentId,
-      rootId: DRIVE_FOLDER_ID,
+      rootId: isB2 ? B2_ROOT_ID : DRIVE_FOLDER_ID,
+      storageProvider: isB2 ? 'b2' : 'gdrive',
+      b2Key: isB2 ? b2Key : undefined,
       status: 'active',
     });
 
-    await logActivity((req as any).user?._id, 'upload', `Uploaded file (Direct): ${name}`);
+    await logActivity((req as any).user?._id, 'upload', `Uploaded file (${isB2 ? 'Backblaze B2' : 'Direct'}): ${name}`);
 
-    res.status(201).json({ message: 'Metadata saved successfully' });
+    res.status(201).json({ message: 'Metadata saved successfully', storageProvider: isB2 ? 'b2' : 'gdrive' });
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
   }
@@ -1321,7 +1672,28 @@ export const getDownloadLink = async (req: Request, res: Response) => {
     const fileId = req.params['id'] as string;
     
     // Verify file access and presence in DB
-    await verifyFileAccess(fileId, req);
+    const accessMeta = await verifyFileAccess(fileId, req);
+
+    if (accessMeta.storageProvider === 'b2') {
+      if (!accessMeta.b2Key) {
+        res.status(404).json({ message: 'B2 object key missing' });
+        return;
+      }
+      const presignedUrl = await getB2PresignedDownloadUrl(
+        accessMeta.b2Key,
+        accessMeta.name,
+        accessMeta.type || 'application/octet-stream',
+        false
+      );
+      logActivity((req as any).user?._id, 'download', `Generated B2 presigned download link for: ${accessMeta.name}`).catch(console.error);
+      res.json({
+        webContentLink: presignedUrl,
+        webViewLink: presignedUrl,
+        mimeType: accessMeta.type,
+        storageProvider: 'b2',
+      });
+      return;
+    }
     
     // Set permission to anyone with link can view (needed for direct download)
     try {
@@ -1364,6 +1736,7 @@ export const getFileMetadata = async (req: Request, res: Response) => {
     const { id } = req.params;
     let fileId = id as string;
     if (fileId === 'ROOT') fileId = DRIVE_FOLDER_ID;
+    if (fileId === B2_ROOT_ID) fileId = B2_ROOT_ID;
 
     // Verify file access and presence in DB
     const meta = await verifyFileAccess(fileId, req);
@@ -1505,6 +1878,46 @@ export const getDownloadToken = async (req: Request, res: Response) => {
     );
 
     res.json({ downloadToken });
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
+// @desc  Get global hybrid storage configuration
+// @route GET /api/files/storage-config
+export const getStorageConfig = async (req: Request, res: Response) => {
+  try {
+    const config = await getOrCreateStorageConfig();
+    res.json({
+      adminDefaultStorage: config.adminDefaultStorage,
+      userStorageVisibility: config.userStorageVisibility,
+      b2Configured: isB2Configured(),
+    });
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
+// @desc  Update global hybrid storage configuration (Admin only)
+// @route PUT /api/files/storage-config
+export const updateStorageConfig = async (req: Request, res: Response) => {
+  try {
+    const { adminDefaultStorage, userStorageVisibility } = req.body;
+    const config = await getOrCreateStorageConfig();
+
+    if (adminDefaultStorage === 'b2' || adminDefaultStorage === 'gdrive') {
+      config.adminDefaultStorage = adminDefaultStorage;
+    }
+    if (userStorageVisibility === 'b2' || userStorageVisibility === 'gdrive' || userStorageVisibility === 'both') {
+      config.userStorageVisibility = userStorageVisibility;
+    }
+
+    await config.save();
+    res.json({
+      adminDefaultStorage: config.adminDefaultStorage,
+      userStorageVisibility: config.userStorageVisibility,
+      b2Configured: isB2Configured(),
+    });
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
   }

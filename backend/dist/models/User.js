@@ -53,6 +53,11 @@ const userSchema = new mongoose_1.Schema({
     lastOtpSentAt: { type: Date },
     googleId: { type: String },
     profilePic: { type: String },
+    preferences: {
+        floatingDockEnabled: { type: Boolean, default: false },
+        keepLoggedIn: { type: Boolean, default: false },
+        glassThemeEnabled: { type: Boolean, default: true },
+    },
 }, { timestamps: true });
 exports.User = mongoose_1.default.model('User', userSchema);
 //# sourceMappingURL=User.js.map

@@ -4,6 +4,8 @@ export interface IFileMetadata extends Document {
     name: string;
     type: string;
     size?: number;
+    storageProvider?: 'gdrive' | 'b2';
+    b2Key?: string;
     ownerUserId: mongoose.Types.ObjectId;
     parentId?: string;
     rootId?: string;

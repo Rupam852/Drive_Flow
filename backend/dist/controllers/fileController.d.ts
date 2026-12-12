@@ -33,3 +33,5 @@ export declare const getFileMetadata: (req: Request, res: Response) => Promise<v
 export declare const findDuplicates: (req: Request, res: Response) => Promise<void>;
 export declare const toggleHideFile: (req: Request, res: Response) => Promise<void>;
 export declare const getDownloadToken: (req: Request, res: Response) => Promise<void>;
+export declare const getStorageConfig: (req: Request, res: Response) => Promise<void>;
+export declare const updateStorageConfig: (req: Request, res: Response) => Promise<void>;

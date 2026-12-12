@@ -40,6 +40,8 @@ const fileMetadataSchema = new mongoose_1.Schema({
     name: { type: String, required: true },
     type: { type: String, required: true },
     size: { type: Number },
+    storageProvider: { type: String, enum: ['gdrive', 'b2'], default: 'gdrive', index: true },
+    b2Key: { type: String },
     ownerUserId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'User', required: true },
     parentId: { type: String },
     rootId: { type: String, index: true },

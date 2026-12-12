@@ -13,6 +13,11 @@ export interface IUser extends Document {
     lastOtpSentAt?: Date;
     googleId?: string;
     profilePic?: string;
+    preferences?: {
+        floatingDockEnabled: boolean;
+        keepLoggedIn: boolean;
+        glassThemeEnabled: boolean;
+    };
     createdAt: Date;
     updatedAt: Date;
 }

@@ -32,12 +32,16 @@ import {
   uploadProxy,
   toggleHideFile,
   getDownloadToken,
+  getStorageConfig,
+  updateStorageConfig,
 } from '../controllers/fileController';
 import { protect, admin, approved } from '../middleware/authMiddleware';
 
 const router = express.Router();
 
-// Stats
+// Stats & Storage Config
+router.get('/storage-config', protect, getStorageConfig);
+router.put('/storage-config', protect, admin, updateStorageConfig);
 router.get('/stats', protect, getDriveStats);
 router.get('/admin-stats', protect, getDriveStats);
 router.get('/admin-logs', protect, admin, getActivityLogs);

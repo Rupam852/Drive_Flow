@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendNotification = exports.deleteUser = exports.pendingUser = exports.rejectUser = exports.approveUser = exports.getUsers = void 0;
+exports.updatePreferences = exports.getPreferences = exports.sendNotification = exports.deleteUser = exports.pendingUser = exports.rejectUser = exports.approveUser = exports.getUsers = void 0;
 const User_1 = require("../models/User");
 const mailer_1 = require("../utils/mailer");
 const logger_1 = require("../utils/logger");
@@ -275,4 +275,62 @@ const sendNotification = async (req, res) => {
     }
 };
 exports.sendNotification = sendNotification;
+const normalizePreferences = (prefs) => ({
+    floatingDockEnabled: prefs?.floatingDockEnabled ?? false,
+    keepLoggedIn: prefs?.keepLoggedIn ?? false,
+    glassThemeEnabled: prefs?.glassThemeEnabled ?? true,
+});
+// @desc  Get current user's synced UI/session preferences
+// @route GET /api/users/preferences
+const getPreferences = async (req, res) => {
+    try {
+        const userId = req.user?._id;
+        if (!userId) {
+            res.status(401).json({ message: 'Not authorized' });
+            return;
+        }
+        const user = await User_1.User.findById(userId).select('preferences').lean();
+        if (!user) {
+            res.status(404).json({ message: 'User not found' });
+            return;
+        }
+        res.json(normalizePreferences(user.preferences));
+    }
+    catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+exports.getPreferences = getPreferences;
+// @desc  Atomically update one or more UI/session preferences (conflict-free Web & App sync)
+// @route PATCH /api/users/preferences
+const updatePreferences = async (req, res) => {
+    try {
+        const userId = req.user?._id;
+        if (!userId) {
+            res.status(401).json({ message: 'Not authorized' });
+            return;
+        }
+        const allowedKeys = ['floatingDockEnabled', 'keepLoggedIn', 'glassThemeEnabled'];
+        const setFields = {};
+        for (const key of allowedKeys) {
+            if (typeof req.body?.[key] === 'boolean') {
+                setFields[`preferences.${key}`] = req.body[key];
+            }
+        }
+        if (Object.keys(setFields).length === 0) {
+            res.status(400).json({ message: 'No valid boolean preference fields provided' });
+            return;
+        }
+        const updated = await User_1.User.findByIdAndUpdate(userId, { $set: setFields }, { new: true, select: 'preferences' }).lean();
+        if (!updated) {
+            res.status(404).json({ message: 'User not found' });
+            return;
+        }
+        res.json(normalizePreferences(updated.preferences));
+    }
+    catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+exports.updatePreferences = updatePreferences;
 //# sourceMappingURL=userController.js.map

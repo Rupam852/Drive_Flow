@@ -18,6 +18,7 @@ interface DriveFile {
   size?: string;
   modifiedTime: string;
   webViewLink?: string;
+  storageProvider?: 'gdrive' | 'b2';
 }
 
 const ROOT_ID = 'ROOT';
@@ -73,6 +74,13 @@ export default function UserFilesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [stats, setStats] = useState<any>(null);
+  const [userVisibility, setUserVisibility] = useState<'b2' | 'gdrive' | 'both' | null>(null);
+
+  useEffect(() => {
+    api.get('/files/storage-config')
+      .then(res => setUserVisibility(res.data?.userStorageVisibility || 'both'))
+      .catch(() => {});
+  }, []);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [downloadingFile, setDownloadingFile] = useState<any>(null);
@@ -858,7 +866,14 @@ export default function UserFilesPage() {
           {/* Left: title + breadcrumb */}
           <div className="flex items-start gap-3 min-w-0">
             <div className="min-w-0">
-              <h2 className="text-2xl font-bold text-white">My Files</h2>
+              <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+                My Files
+                {userVisibility && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-gray-400">
+                    {userVisibility === 'b2' ? 'Fast B2' : userVisibility === 'gdrive' ? 'Google Drive' : 'Hybrid Cloud'}
+                  </span>
+                )}
+              </h2>
               <div
                 ref={breadcrumbRef}
                 className="flex items-center gap-1 mt-1 overflow-x-auto no-scrollbar max-w-[75vw] sm:max-w-md scroll-smooth py-0.5"

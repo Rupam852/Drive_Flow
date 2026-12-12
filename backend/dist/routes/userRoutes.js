@@ -7,6 +7,10 @@ const express_1 = __importDefault(require("express"));
 const userController_1 = require("../controllers/userController");
 const authMiddleware_1 = require("../middleware/authMiddleware");
 const router = express_1.default.Router();
+// Synced user & admin preferences (available to any logged-in user)
+router.get('/preferences', authMiddleware_1.protect, userController_1.getPreferences);
+router.put('/preferences', authMiddleware_1.protect, userController_1.updatePreferences);
+router.patch('/preferences', authMiddleware_1.protect, userController_1.updatePreferences);
 router.get('/', authMiddleware_1.protect, authMiddleware_1.admin, userController_1.getUsers);
 router.post('/notify', authMiddleware_1.protect, authMiddleware_1.admin, userController_1.sendNotification);
 router.put('/:id/approve', authMiddleware_1.protect, authMiddleware_1.admin, userController_1.approveUser);

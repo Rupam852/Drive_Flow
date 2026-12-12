@@ -31,6 +31,7 @@ app.use((0, helmet_1.default)({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
     crossOriginEmbedderPolicy: false,
     contentSecurityPolicy: false, // Managed by Next.js frontend
+    xFrameOptions: false, // Allow cross-origin iframe PDF previews from Cloudflare Pages / Vercel
 }));
 // Enable trust proxy for rate limiting behind Render load balancer
 app.set('trust proxy', 1);
@@ -42,9 +43,12 @@ const authLimiter = (0, express_rate_limit_1.default)({
     standardHeaders: true,
     legacyHeaders: false,
 });
-// Middleware - CORS configuration supporting Vercel frontend + Capacitor Android/iOS mobile app
+// Middleware - CORS configuration supporting Vercel, Cloudflare Pages + Capacitor Android/iOS mobile app
 const allowedOrigins = [
     process.env.FRONTEND_URL, // https://driveflowrupam.vercel.app
+    process.env.CLOUDFLARE_FRONTEND_URL,
+    'https://driveflowrupam.pages.dev',
+    'https://driveflowrupam.vercel.app',
     'http://localhost', // Capacitor Android WebView
     'http://localhost:3000', // Local development
     'https://localhost', // Capacitor HTTPS variant

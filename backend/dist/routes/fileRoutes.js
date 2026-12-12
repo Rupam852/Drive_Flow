@@ -7,7 +7,9 @@ const express_1 = __importDefault(require("express"));
 const fileController_1 = require("../controllers/fileController");
 const authMiddleware_1 = require("../middleware/authMiddleware");
 const router = express_1.default.Router();
-// Stats
+// Stats & Storage Config
+router.get('/storage-config', authMiddleware_1.protect, fileController_1.getStorageConfig);
+router.put('/storage-config', authMiddleware_1.protect, authMiddleware_1.admin, fileController_1.updateStorageConfig);
 router.get('/stats', authMiddleware_1.protect, fileController_1.getDriveStats);
 router.get('/admin-stats', authMiddleware_1.protect, fileController_1.getDriveStats);
 router.get('/admin-logs', authMiddleware_1.protect, authMiddleware_1.admin, fileController_1.getActivityLogs);

@@ -51,7 +51,7 @@ export default function UserDashboard() {
         return;
       }
       setMounted(true);
-      
+
       const statsRes = await api.get('/files/stats').catch(e => {
         console.error('Stats fetch failed:', e);
         return { data: null, error: e };
@@ -67,8 +67,8 @@ export default function UserDashboard() {
         setStats(statsRes.data);
         setError('');
       }
-    } catch (e: any) { 
-      console.error(e); 
+    } catch (e: any) {
+      console.error(e);
       if (typeof navigator === 'undefined' || navigator.onLine) {
         setError('System Error: ' + (e.message || 'Unknown failure'));
       }
@@ -149,7 +149,7 @@ export default function UserDashboard() {
       </div>
 
       {error && (
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           className="bg-red-500/10 border border-red-500/20 text-red-200 p-4 rounded-2xl flex items-center justify-between"
@@ -180,7 +180,7 @@ export default function UserDashboard() {
             </div>
             <span className="text-gray-400 text-sm">{fmt(stats?.used)} / {fmt(stats?.limit)}</span>
           </div>
-          
+
           <div className="flex flex-col sm:flex-row items-center gap-8">
             <div className="relative w-40 h-40 shrink-0">
               <svg className="w-full h-full transform -rotate-90">
@@ -201,7 +201,7 @@ export default function UserDashboard() {
             <div className="flex-1 w-full space-y-4">
               {(() => {
                 if (!stats?.types) return null;
-                
+
                 const formatMimeType = (mime: string) => {
                   if (!mime) return null;
                   const m = mime.toLowerCase();

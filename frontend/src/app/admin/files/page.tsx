@@ -7,7 +7,7 @@ import {
   Trash2, Move, X, ChevronRight, Home, Image, FileText, Film,
   MoreVertical, Check, Users, Clock, Square, CheckSquare, Search, ExternalLink,
   Music, Archive, FileSpreadsheet, Monitor, Package, Smartphone, Minus, Maximize2, Loader2, Plus, RefreshCw,
-  CheckCircle, AlertCircle, AlertTriangle, Info, Eye, EyeOff, ArrowDown
+  CheckCircle, AlertCircle, AlertTriangle, Info, Eye, EyeOff, ArrowDown, HardDrive, Cloud
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import api, { getApiUrl } from '@/lib/api';
@@ -26,6 +26,7 @@ interface DriveFile {
   modifiedTime: string;
   webViewLink?: string;
   isHidden?: boolean;
+  storageProvider?: 'gdrive' | 'b2';
 }
 
 const ROOT_ID = 'ROOT';
@@ -182,6 +183,10 @@ function AdminFilesContent() {
   const [files, setFiles] = useState<DriveFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [path, setPath] = useState<{ id: string; name: string }[]>([{ id: ROOT_ID, name: 'Root' }]);
+  const [activeProvider, setActiveProvider] = useState<'b2' | 'gdrive'>('b2');
+  const activeProviderRef = useRef<'b2' | 'gdrive'>('b2');
+  const [userVisibility, setUserVisibility] = useState<'b2' | 'gdrive' | 'both'>('both');
+  const [savingStorageCfg, setSavingStorageCfg] = useState(false);
   const breadcrumbRef = useRef<HTMLDivElement>(null);
 
   // Auto scroll breadcrumbs to active item on folder change
@@ -220,7 +225,7 @@ function AdminFilesContent() {
     if (!searchQuery) {
       await loadFiles(currentFolder.id, true, true);
     } else {
-      const res = await api.get(`/files/search?q=${encodeURIComponent(searchQuery)}`);
+      const res = await api.get(`/files/search?q=${encodeURIComponent(searchQuery)}&provider=${activeProviderRef.current}`);
       setFiles(res.data);
     }
     await fetchStats();
@@ -420,7 +425,7 @@ function AdminFilesContent() {
       setLoading(false);
 
       // 🔄 SWR (Stale-While-Revalidate): Silently fetch fresh data in background
-      api.get(`/files?parentId=${folderId}`)
+      api.get(`/files?parentId=${folderId}&provider=${activeProviderRef.current}`)
         .then(res => {
           folderCacheRef.current.set(folderId, res.data);
           // Only update UI if user is still viewing this folder
@@ -437,7 +442,7 @@ function AdminFilesContent() {
     }
     setSelected(new Set());
     try {
-      const res = await api.get(`/files?parentId=${folderId}`);
+      const res = await api.get(`/files?parentId=${folderId}&provider=${activeProviderRef.current}`);
       folderCacheRef.current.set(folderId, res.data);
       if (activeFolderIdRef.current === folderId) {
         setFiles(res.data);
@@ -458,14 +463,51 @@ function AdminFilesContent() {
       const timer = setTimeout(async () => {
         setLoading(true);
         try {
-          const res = await api.get(`/files/search?q=${encodeURIComponent(searchQuery)}`);
+          const res = await api.get(`/files/search?q=${encodeURIComponent(searchQuery)}&provider=${activeProviderRef.current}`);
           setFiles(res.data);
         } catch (e) { console.error(e); }
         finally { setLoading(false); }
       }, 400);
       return () => clearTimeout(timer);
     }
-  }, [searchQuery, currentFolder.id]);
+  }, [searchQuery, currentFolder.id, activeProvider]);
+
+  useEffect(() => {
+    api.get('/files/storage-config')
+      .then(res => {
+        const prov = res.data?.adminDefaultStorage === 'gdrive' ? 'gdrive' : 'b2';
+        const vis = res.data?.userStorageVisibility || 'both';
+        activeProviderRef.current = prov;
+        setActiveProvider(prov);
+        setUserVisibility(vis);
+      })
+      .catch(err => console.error('Failed to load storage config:', err));
+  }, []);
+
+  const handleSwitchProvider = async (prov: 'b2' | 'gdrive') => {
+    if (prov === activeProvider) return;
+    activeProviderRef.current = prov;
+    setActiveProvider(prov);
+    setPath([{ id: ROOT_ID, name: 'Root' }]);
+    setSearchQuery('');
+    folderCacheRef.current.clear();
+    api.put('/files/storage-config', { adminDefaultStorage: prov }).catch(console.error);
+    loadFiles(ROOT_ID, false, true);
+    fetchStats();
+  };
+
+  const handleChangeUserVisibility = async (vis: 'b2' | 'gdrive' | 'both') => {
+    setUserVisibility(vis);
+    setSavingStorageCfg(true);
+    try {
+      await api.put('/files/storage-config', { userStorageVisibility: vis });
+      addToast(`User view updated: ${vis === 'both' ? 'Hybrid (B2 + Drive)' : vis === 'b2' ? 'Backblaze B2 Only' : 'Google Drive Only'}`);
+    } catch {
+      addToast('Failed to update user storage visibility', 'error');
+    } finally {
+      setSavingStorageCfg(false);
+    }
+  };
 
   // Auto-reload files upon network reconnect
   useEffect(() => {
@@ -573,7 +615,7 @@ function AdminFilesContent() {
   const fetchStats = async (cleanup = false) => {
     try {
       if (cleanup) setRefreshingStats(true);
-      const res = await api.get(`/files/admin-stats?parentId=${currentFolder.id}${cleanup ? '&cleanup=true' : ''}`);
+      const res = await api.get(`/files/admin-stats?parentId=${currentFolder.id}&provider=${activeProviderRef.current}${cleanup ? '&cleanup=true' : ''}`);
       setStats(res.data);
       if (cleanup) addToast('Statistics cleaned and re-synced', 'success');
     } catch (e) {
@@ -903,9 +945,55 @@ function AdminFilesContent() {
       name: file.name,
       mimeType: file.type || 'application/octet-stream',
       parentId,
-      size: file.size
+      size: file.size,
+      provider: activeProviderRef.current,
     });
-    const { uploadUrl } = sessionRes.data;
+    const { uploadUrl, fileId: b2FileId, b2Key, storageProvider } = sessionRes.data;
+
+    if (storageProvider === 'b2') {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          uploadXhrRef.current = xhr;
+          xhr.open('PUT', uploadUrl, true);
+          xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) setUploadProgress(Math.round((e.loaded * 100) / e.total));
+          };
+          xhr.onload = () => {
+            uploadXhrRef.current = null;
+            if (xhr.status >= 200 && xhr.status < 300) resolve();
+            else reject(new Error(`B2 upload failed: ${xhr.status}`));
+          };
+          xhr.onerror = () => { uploadXhrRef.current = null; reject(new Error('B2 direct network error')); };
+          xhr.onabort = () => { uploadXhrRef.current = null; reject(new Error('Upload cancelled')); };
+          xhr.send(file);
+        });
+        await api.post('/files/upload-complete', {
+          fileId: b2FileId,
+          b2Key,
+          provider: 'b2',
+          name: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          size: file.size,
+          parentId,
+        });
+        return;
+      } catch (b2Err) {
+        console.warn('Direct B2 upload failed, falling back to backend upload:', b2Err);
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('parentId', parentId);
+        fd.append('provider', 'b2');
+        await api.post('/files/upload', fd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          onUploadProgress: (pe) => {
+            if (pe.total) setUploadProgress(Math.round((pe.loaded * 100) / pe.total));
+          },
+        });
+        return;
+      }
+    }
 
     const uploadReq = new XMLHttpRequest();
     uploadXhrRef.current = uploadReq;
@@ -1005,12 +1093,12 @@ function AdminFilesContent() {
       const cacheKey = `${parentId}::${name}`;
       if (folderCache[cacheKey]) return folderCache[cacheKey];
       try {
-        const created = await api.post('/files/folder', { name, parentId });
+        const created = await api.post('/files/folder', { name, parentId, provider: activeProviderRef.current });
         folderCache[cacheKey] = created.data.id;
         return created.data.id;
       } catch (err: any) {
         try {
-          const res = await api.get(`/files?parentId=${parentId}`);
+          const res = await api.get(`/files?parentId=${parentId}&provider=${activeProviderRef.current}`);
           const existing = (res.data as any[]).find(f => f.mimeType === 'application/vnd.google-apps.folder' && f.name === name);
           if (existing) {
             folderCache[cacheKey] = existing.id;
@@ -1052,9 +1140,77 @@ function AdminFilesContent() {
           name: file.name,
           mimeType: file.type || 'application/octet-stream',
           parentId,
-          size: file.size
+          size: file.size,
+          provider: activeProviderRef.current,
         });
-        const { uploadUrl } = sessionRes.data;
+        const { uploadUrl, fileId: b2FileId, b2Key, storageProvider } = sessionRes.data;
+
+        if (storageProvider === 'b2') {
+          try {
+            await new Promise<void>((resolve, reject) => {
+              const xhr = new XMLHttpRequest();
+              uploadXhrRef.current = xhr;
+              xhr.open('PUT', uploadUrl, true);
+              xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+              xhr.upload.onprogress = (e) => {
+                if (e.lengthComputable) {
+                  fileProgressMap[i] = e.loaded;
+                  const group = groups[topName];
+                  const groupUploaded = group.fileIndices.reduce((acc, idx) => acc + (fileProgressMap[idx] || 0), 0);
+                  const pct = Math.round((groupUploaded * 100) / Math.max(1, group.totalSize));
+                  updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? { ...q, progress: pct, status: 'uploading' } : q));
+                }
+              };
+              xhr.onload = () => {
+                uploadXhrRef.current = null;
+                if (xhr.status >= 200 && xhr.status < 300) resolve();
+                else reject(new Error(`B2 HTTP ${xhr.status}`));
+              };
+              xhr.onerror = () => { uploadXhrRef.current = null; reject(new Error('B2 Direct Blocked')); };
+              xhr.onabort = () => { uploadXhrRef.current = null; reject(new Error('Cancelled')); };
+              xhr.send(file);
+            });
+            await api.post('/files/upload-complete', {
+              fileId: b2FileId,
+              b2Key,
+              provider: 'b2',
+              name: file.name,
+              mimeType: file.type || 'application/octet-stream',
+              size: file.size,
+              parentId,
+            });
+          } catch (b2DirectErr: any) {
+            if (b2DirectErr?.message === 'Cancelled') throw b2DirectErr;
+            console.warn('B2 direct upload failed, falling back to backend upload:', b2DirectErr);
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('parentId', parentId);
+            fd.append('provider', 'b2');
+            await api.post('/files/upload', fd, {
+              headers: { 'Content-Type': 'multipart/form-data' },
+              onUploadProgress: (pe) => {
+                if (pe.total) {
+                  fileProgressMap[i] = pe.loaded;
+                  const group = groups[topName];
+                  const groupUploaded = group.fileIndices.reduce((acc, idx) => acc + (fileProgressMap[idx] || 0), 0);
+                  const pct = Math.round((groupUploaded * 100) / Math.max(1, group.totalSize));
+                  updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? { ...q, progress: pct, status: 'uploading' } : q));
+                }
+              },
+            });
+          }
+
+          fileProgressMap[i] = file.size;
+          const group = groups[topName];
+          const groupUploaded = group.fileIndices.reduce((acc, idx) => acc + (fileProgressMap[idx] || 0), 0);
+          const isDone = group.fileIndices.every(idx => fileProgressMap[idx] >= files[idx].size);
+          updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? {
+            ...q,
+            progress: Math.round((groupUploaded * 100) / Math.max(1, group.totalSize)),
+            status: isDone ? 'done' : 'uploading'
+          } : q));
+          continue;
+        }
 
         const fileId = await new Promise<string>(async (resolve, reject) => {
           const CHUNK_SIZE = 2 * 1024 * 1024; // 2MB to stay safely under Vercel's 4.5MB limit
@@ -1188,7 +1344,7 @@ function AdminFilesContent() {
     if (!newFolderName || actionLoading) return;
     setActionLoading(true);
     try {
-      await api.post('/files/folder', { name: newFolderName, parentId: currentFolder.id });
+      await api.post('/files/folder', { name: newFolderName, parentId: currentFolder.id, provider: activeProviderRef.current });
       setNewFolderName('');
       setShowNewFolderModal(false);
       folderCacheRef.current.clear();
@@ -1743,6 +1899,60 @@ function AdminFilesContent() {
 
         </div>
 
+        {/* Hybrid Storage Switcher & User Visibility Bar */}
+        <div className="glass-card border border-white/10 rounded-2xl p-2.5 sm:p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 bg-black/30 p-1 rounded-xl border border-white/5 w-full lg:w-auto">
+            <button
+              onClick={() => handleSwitchProvider('b2')}
+              className={`flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+                activeProvider === 'b2'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/20'
+                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <HardDrive className="w-3.5 h-3.5" />
+              <span>Backblaze B2</span>
+              <span className="text-[10px] opacity-80 hidden sm:inline">• 10 GB Fast</span>
+            </button>
+            <button
+              onClick={() => handleSwitchProvider('gdrive')}
+              className={`flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+                activeProvider === 'gdrive'
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20'
+                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              <span>Google Drive</span>
+              <span className="text-[10px] opacity-80 hidden sm:inline">• Docs &amp; Files</span>
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between sm:justify-end gap-2">
+            <span className="text-[11px] font-medium text-gray-400 whitespace-nowrap">Users View:</span>
+            <div className="flex items-center gap-1 bg-black/30 p-1 rounded-xl border border-white/5">
+              {([
+                { id: 'both', label: 'Hybrid (Both)' },
+                { id: 'b2', label: 'B2 Only' },
+                { id: 'gdrive', label: 'Drive Only' },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.id}
+                  disabled={savingStorageCfg}
+                  onClick={() => handleChangeUserVisibility(opt.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap ${
+                    userVisibility === opt.id
+                      ? 'bg-purple-600 text-white shadow-sm'
+                      : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <div className="flex flex-col md:flex-row gap-4 items-center justify-between mb-2">
           <div className="relative w-full md:max-w-md group">
             <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-purple-400 transition-colors">
@@ -1858,10 +2068,12 @@ function AdminFilesContent() {
                         className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-gray-200 hover:bg-white/10 rounded-xl transition-colors">
                         <FolderPlus className="w-4 h-4 text-yellow-400" /> New Folder
                       </button>
-                      <button onClick={() => { handleCreateDoc(); setShowNewMenu(false); }}
-                        className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-gray-200 hover:bg-white/10 rounded-xl transition-colors">
-                        <FileText className="w-4 h-4 text-blue-400" /> New Document
-                      </button>
+                      {activeProvider === 'gdrive' && (
+                        <button onClick={() => { handleCreateDoc(); setShowNewMenu(false); }}
+                          className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-gray-200 hover:bg-white/10 rounded-xl transition-colors">
+                          <FileText className="w-4 h-4 text-blue-400" /> New Document
+                        </button>
+                      )}
                     </motion.div>
                   </>
                 )}
@@ -2188,7 +2400,7 @@ function AdminFilesContent() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-2">
-                    {previewFile.webViewLink && isConvertible(previewFile) && (
+                    {previewFile.storageProvider !== 'b2' && previewFile.webViewLink && isConvertible(previewFile) && (
                       <button onClick={() => {
                         const url = previewFile.webViewLink;
                         const isNative = !!(window as any).Capacitor?.isNativePlatform?.();
