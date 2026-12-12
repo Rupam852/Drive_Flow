@@ -372,6 +372,7 @@ function AdminFilesContent() {
     return [...result, ...singleFiles];
   }, [uploadQueue]);
   const uploadXhrRef = useRef<XMLHttpRequest | null>(null);
+  const activeB2XhrsRef = useRef<Set<XMLHttpRequest>>(new Set());
 
   const currentFolder = path[path.length - 1]!;
   
@@ -631,6 +632,10 @@ function AdminFilesContent() {
     if (uploadXhrRef.current) {
       uploadXhrRef.current.abort();
     }
+    activeB2XhrsRef.current.forEach((xhr) => {
+      try { xhr.abort(); } catch { }
+    });
+    activeB2XhrsRef.current.clear();
     setUploading(false);
     addToast('Upload batch cancelled', 'error');
   };
@@ -1089,28 +1094,165 @@ function AdminFilesContent() {
     isCancelledBatch.current = false;
 
     const folderCache: Record<string, string> = {};
-    const getOrCreateFolder = async (name: string, parentId: string): Promise<string> => {
+    const folderPromiseCache: Record<string, Promise<string> | undefined> = {};
+    const getOrCreateFolder = (name: string, parentId: string): Promise<string> => {
       const cacheKey = `${parentId}::${name}`;
-      if (folderCache[cacheKey]) return folderCache[cacheKey];
-      try {
-        const created = await api.post('/files/folder', { name, parentId, provider: activeProviderRef.current });
-        folderCache[cacheKey] = created.data.id;
-        return created.data.id;
-      } catch (err: any) {
+      if (folderCache[cacheKey]) return Promise.resolve(folderCache[cacheKey]);
+      const existingPromise = folderPromiseCache[cacheKey];
+      if (existingPromise) return existingPromise;
+      const p = (async () => {
         try {
-          const res = await api.get(`/files?parentId=${parentId}&provider=${activeProviderRef.current}`);
-          const existing = (res.data as any[]).find(f => f.mimeType === 'application/vnd.google-apps.folder' && f.name === name);
-          if (existing) {
-            folderCache[cacheKey] = existing.id;
-            return existing.id;
-          }
-        } catch { }
-        throw new Error(`Folder Error: ${err.response?.data?.message || err.message}`);
-      }
+          const created = await api.post('/files/folder', { name, parentId, provider: activeProviderRef.current });
+          folderCache[cacheKey] = created.data.id;
+          return created.data.id;
+        } catch (err: any) {
+          try {
+            const res = await api.get(`/files?parentId=${parentId}&provider=${activeProviderRef.current}`);
+            const existing = (res.data as any[]).find(f => f.mimeType === 'application/vnd.google-apps.folder' && f.name === name);
+            if (existing) {
+              folderCache[cacheKey] = existing.id;
+              return existing.id;
+            }
+          } catch { }
+          throw new Error(`Folder Error: ${err.response?.data?.message || err.message}`);
+        }
+      })();
+      folderPromiseCache[cacheKey] = p;
+      return p;
     };
 
     const fileProgressMap = new Array(files.length).fill(0);
+    const groupKeys = Object.keys(groups);
 
+    if (activeProviderRef.current === 'b2') {
+      // Pre-create unique folder hierarchy once before parallel file uploads
+      const uniqueFolderPaths = new Set<string>();
+      for (const f of files) {
+        const rel = (f as any).webkitRelativePath || '';
+        const parts = rel ? rel.split('/').slice(0, -1) : [];
+        if (parts.length > 0) uniqueFolderPaths.add(parts.join('/'));
+      }
+      const pathParentMap: Record<string, string> = { '': currentFolder.id };
+      const sortedPaths = Array.from(uniqueFolderPaths).sort((a, b) => a.split('/').length - b.split('/').length);
+      for (const folderPath of sortedPaths) {
+        if (isCancelledBatch.current) break;
+        const parts = folderPath.split('/');
+        let pid = currentFolder.id;
+        for (const part of parts) {
+          if (isCancelledBatch.current) break;
+          pid = await getOrCreateFolder(part, pid);
+        }
+        pathParentMap[folderPath] = pid;
+      }
+
+      const uploadSingleB2File = async (i: number) => {
+        if (isCancelledBatch.current) return;
+        const file = files[i];
+        const rel = (file as any).webkitRelativePath || '';
+        const topName = rel ? rel.split('/')[0] : file.name;
+        const groupIdx = groupKeys.indexOf(topName);
+        if (uploadQueueRef.current[groupIdx]?.status === 'error') {
+          fileProgressMap[i] = file.size;
+          return;
+        }
+        updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? { ...q, status: 'uploading' } : q));
+        const folderPath = rel ? rel.split('/').slice(0, -1).join('/') : '';
+        const parentId = pathParentMap[folderPath] || currentFolder.id;
+
+        try {
+          const sessionRes = await api.post('/files/upload-session', {
+            name: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            parentId,
+            size: file.size,
+            provider: 'b2',
+          });
+          const { uploadUrl, fileId: b2FileId, b2Key } = sessionRes.data;
+
+          try {
+            await new Promise<void>((resolve, reject) => {
+              const xhr = new XMLHttpRequest();
+              activeB2XhrsRef.current.add(xhr);
+              xhr.open('PUT', uploadUrl, true);
+              xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+              xhr.upload.onprogress = (ev) => {
+                if (ev.lengthComputable) {
+                  fileProgressMap[i] = ev.loaded;
+                  const group = groups[topName];
+                  const groupUploaded = group.fileIndices.reduce((acc, idx) => acc + (fileProgressMap[idx] || 0), 0);
+                  const pct = Math.round((groupUploaded * 100) / Math.max(1, group.totalSize));
+                  updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? { ...q, progress: pct, status: 'uploading' } : q));
+                }
+              };
+              xhr.onload = () => {
+                activeB2XhrsRef.current.delete(xhr);
+                if (xhr.status >= 200 && xhr.status < 300) resolve();
+                else reject(new Error(`B2 HTTP ${xhr.status}`));
+              };
+              xhr.onerror = () => { activeB2XhrsRef.current.delete(xhr); reject(new Error('B2 Direct Blocked')); };
+              xhr.onabort = () => { activeB2XhrsRef.current.delete(xhr); reject(new Error('Cancelled')); };
+              xhr.send(file);
+            });
+            await api.post('/files/upload-complete', {
+              fileId: b2FileId,
+              b2Key,
+              provider: 'b2',
+              name: file.name,
+              mimeType: file.type || 'application/octet-stream',
+              size: file.size,
+              parentId,
+            });
+          } catch (b2DirectErr: any) {
+            if (b2DirectErr?.message === 'Cancelled' || isCancelledBatch.current) throw b2DirectErr;
+            console.warn('B2 direct upload failed, falling back to backend upload:', b2DirectErr);
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('parentId', parentId);
+            fd.append('provider', 'b2');
+            await api.post('/files/upload', fd, {
+              headers: { 'Content-Type': 'multipart/form-data' },
+              onUploadProgress: (pe) => {
+                if (pe.total) {
+                  fileProgressMap[i] = pe.loaded;
+                  const group = groups[topName];
+                  const groupUploaded = group.fileIndices.reduce((acc, idx) => acc + (fileProgressMap[idx] || 0), 0);
+                  const pct = Math.round((groupUploaded * 100) / Math.max(1, group.totalSize));
+                  updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? { ...q, progress: pct, status: 'uploading' } : q));
+                }
+              },
+            });
+          }
+
+          fileProgressMap[i] = file.size;
+          const group = groups[topName];
+          const groupUploaded = group.fileIndices.reduce((acc, idx) => acc + (fileProgressMap[idx] || 0), 0);
+          const isDone = group.fileIndices.every(idx => fileProgressMap[idx] >= files[idx].size);
+          updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? {
+            ...q,
+            progress: Math.round((groupUploaded * 100) / Math.max(1, group.totalSize)),
+            status: isDone ? 'done' : 'uploading'
+          } : q));
+        } catch (err: any) {
+          if (err?.message === 'Cancelled' || isCancelledBatch.current) {
+            updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? { ...q, status: 'error', error: 'Cancelled' } : q));
+          } else {
+            updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? { ...q, status: 'error', error: err.message } : q));
+          }
+        }
+      };
+
+      // Run 5 concurrent B2 upload workers
+      let nextIdx = 0;
+      const CONCURRENCY = Math.min(5, files.length);
+      await Promise.all(
+        Array.from({ length: CONCURRENCY }, async () => {
+          while (nextIdx < files.length && !isCancelledBatch.current) {
+            const idx = nextIdx++;
+            await uploadSingleB2File(idx);
+          }
+        })
+      );
+    } else {
     for (let i = 0; i < files.length; i++) {
       if (isCancelledBatch.current) break;
 
@@ -1327,6 +1469,7 @@ function AdminFilesContent() {
           updateQueue(uploadQueueRef.current.map((q, idx) => idx === groupIdx ? { ...q, status: 'error', error: err.message } : q));
         }
       }
+    }
     }
 
     folderCacheRef.current.clear();
