@@ -543,27 +543,32 @@ const downloadFile = async (req, res) => {
             const actionDesc = isInline ? `Previewed B2 File: ${accessMeta.name}` : `Downloaded B2 ${isFolder ? 'Folder ZIP' : 'File'}: ${accessMeta.name}`;
             (0, logger_1.logActivity)(req.user?._id, actionType, actionDesc).catch(console.error);
             if (isFolder) {
-                const archive = zipLib('zip', { zlib: { level: 9 } });
+                const archive = zipLib('zip', { zlib: { level: 1 } });
                 res.setHeader('Content-Disposition', `attachment; filename="${accessMeta.name}.zip"`);
                 res.setHeader('Content-Type', 'application/zip');
                 archive.pipe(res);
                 const addB2FolderToZip = async (fId, zip, folderPath) => {
                     const items = await FileMetadata_1.FileMetadata.find({ parentId: fId, status: 'active' });
-                    for (const item of items) {
-                        const itemPath = folderPath + item.name;
-                        const itemIsFolder = item.type === 'application/vnd.google-apps.folder' || item.type === 'folder';
-                        if (itemIsFolder) {
-                            await addB2FolderToZip(item.fileId, zip, itemPath + '/');
-                        }
-                        else if (item.b2Key) {
+                    const folders = items.filter(i => i.type === 'application/vnd.google-apps.folder' || i.type === 'folder');
+                    const files = items.filter(i => i.type !== 'application/vnd.google-apps.folder' && i.type !== 'folder' && i.b2Key);
+                    for (let i = 0; i < files.length; i += 5) {
+                        const batch = files.slice(i, i + 5);
+                        const streams = await Promise.all(batch.map(async (item) => {
                             try {
-                                const stream = await (0, backblazeB2_1.getB2ObjectStream)(item.b2Key);
-                                zip.append(stream, { name: itemPath });
+                                return { stream: await (0, backblazeB2_1.getB2ObjectStream)(item.b2Key), name: folderPath + item.name };
                             }
                             catch (err) {
                                 console.error(`Error adding B2 file ${item.fileId} to ZIP:`, err);
+                                return null;
                             }
+                        }));
+                        for (const entry of streams) {
+                            if (entry)
+                                zip.append(entry.stream, { name: entry.name });
                         }
+                    }
+                    for (const folder of folders) {
+                        await addB2FolderToZip(folder.fileId, zip, folderPath + folder.name + '/');
                     }
                 };
                 await addB2FolderToZip(fileId, archive, '');
@@ -603,36 +608,42 @@ const downloadFile = async (req, res) => {
         // Non-blocking log: fire-and-forget so file streaming starts immediately with 0ms DB latency
         (0, logger_1.logActivity)(req.user?._id, actionType, actionDesc).catch(console.error);
         if (meta.data.mimeType === 'application/vnd.google-apps.folder') {
-            // Handle Folder ZIP
-            const archive = zipLib('zip', { zlib: { level: 9 } });
+            // Handle Folder ZIP with fast level 1 compression + 5x parallel stream fetching
+            const archive = zipLib('zip', { zlib: { level: 1 } });
             res.setHeader('Content-Disposition', `attachment; filename="${meta.data.name}.zip"`);
             res.setHeader('Content-Type', 'application/zip');
             archive.pipe(res);
             const addFolderToZip = async (fId, zip, folderPath) => {
-                // Use our database to find all children for speed and reliability
                 const items = await FileMetadata_1.FileMetadata.find({ parentId: fId, status: 'active' });
-                for (const item of items) {
-                    const itemPath = folderPath + item.name;
-                    const isFolder = item.type === 'application/vnd.google-apps.folder' || item.type === 'folder';
-                    if (isFolder) {
-                        await addFolderToZip(item.fileId, zip, itemPath + '/');
-                    }
-                    else {
+                const folders = items.filter(i => i.type === 'application/vnd.google-apps.folder' || i.type === 'folder');
+                const files = items.filter(i => i.type !== 'application/vnd.google-apps.folder' && i.type !== 'folder');
+                for (let i = 0; i < files.length; i += 5) {
+                    const batch = files.slice(i, i + 5);
+                    const streams = await Promise.all(batch.map(async (item) => {
+                        const itemPath = folderPath + item.name;
                         try {
                             const isGoogleDoc = item.type?.startsWith('application/vnd.google-apps.');
                             if (isGoogleDoc) {
                                 const exportRes = await googleDrive_1.default.files.export({ fileId: item.fileId, mimeType: 'application/pdf' }, { responseType: 'stream' });
-                                zip.append(exportRes.data, { name: itemPath + '.pdf' });
+                                return { stream: exportRes.data, name: itemPath + '.pdf' };
                             }
                             else {
                                 const downRes = await googleDrive_1.default.files.get({ fileId: item.fileId, alt: 'media' }, { responseType: 'stream' });
-                                zip.append(downRes.data, { name: itemPath });
+                                return { stream: downRes.data, name: itemPath };
                             }
                         }
                         catch (err) {
                             console.error(`Error adding file ${item.fileId} to ZIP:`, err);
+                            return null;
                         }
+                    }));
+                    for (const entry of streams) {
+                        if (entry)
+                            zip.append(entry.stream, { name: entry.name });
                     }
+                }
+                for (const folder of folders) {
+                    await addFolderToZip(folder.fileId, zip, folderPath + folder.name + '/');
                 }
             };
             await addFolderToZip(fileId, archive, '');
@@ -923,7 +934,7 @@ const bulkDownload = async (req, res) => {
         for (const id of fileIds) {
             accessMap.set(id, await verifyFileAccess(id, req));
         }
-        const archive = zipLib('zip', { zlib: { level: 9 } });
+        const archive = zipLib('zip', { zlib: { level: 1 } });
         const zipName = req.query.fileName
             ? decodeURIComponent(req.query.fileName)
             : 'bulk-download.zip';
@@ -974,26 +985,33 @@ const bulkDownload = async (req, res) => {
                 console.error(`Error resolving file/folder ${fileId}:`, err);
             }
         }
-        for (const file of filesToZip) {
-            try {
-                const fullPathName = file.path + file.name;
-                if (file.storageProvider === 'b2' && file.b2Key) {
-                    const stream = await (0, backblazeB2_1.getB2ObjectStream)(file.b2Key);
-                    archive.append(stream, { name: fullPathName });
-                    continue;
+        for (let i = 0; i < filesToZip.length; i += 5) {
+            const batch = filesToZip.slice(i, i + 5);
+            const streams = await Promise.all(batch.map(async (file) => {
+                try {
+                    const fullPathName = file.path + file.name;
+                    if (file.storageProvider === 'b2' && file.b2Key) {
+                        const stream = await (0, backblazeB2_1.getB2ObjectStream)(file.b2Key);
+                        return { stream, name: fullPathName };
+                    }
+                    const isGoogleDoc = file.mimeType?.startsWith('application/vnd.google-apps.');
+                    if (isGoogleDoc) {
+                        const exportRes = await googleDrive_1.default.files.export({ fileId: file.id, mimeType: 'application/pdf' }, { responseType: 'stream' });
+                        return { stream: exportRes.data, name: fullPathName + '.pdf' };
+                    }
+                    else {
+                        const downRes = await googleDrive_1.default.files.get({ fileId: file.id, alt: 'media' }, { responseType: 'stream' });
+                        return { stream: downRes.data, name: fullPathName };
+                    }
                 }
-                const isGoogleDoc = file.mimeType?.startsWith('application/vnd.google-apps.');
-                if (isGoogleDoc) {
-                    const exportRes = await googleDrive_1.default.files.export({ fileId: file.id, mimeType: 'application/pdf' }, { responseType: 'stream' });
-                    archive.append(exportRes.data, { name: fullPathName + '.pdf' });
+                catch (err) {
+                    console.error(`Error adding file ${file.id} to bulk ZIP:`, err);
+                    return null;
                 }
-                else {
-                    const downRes = await googleDrive_1.default.files.get({ fileId: file.id, alt: 'media' }, { responseType: 'stream' });
-                    archive.append(downRes.data, { name: fullPathName });
-                }
-            }
-            catch (err) {
-                console.error(`Error adding file ${file.id} to bulk ZIP:`, err);
+            }));
+            for (const entry of streams) {
+                if (entry)
+                    archive.append(entry.stream, { name: entry.name });
             }
         }
         await (0, logger_1.logActivity)(req.user?._id, 'download', `Downloaded bulk ZIP: ${zipName}`);
