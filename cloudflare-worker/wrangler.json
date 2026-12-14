@@ -6,5 +6,8 @@
   "vars": {
     "RENDER_BACKEND_URL": "https://drive-flow-rebase.onrender.com",
     "RENDER_HEAVY_URL": "https://drive-flow-yqs9.onrender.com"
+  },
+  "triggers": {
+    "crons": ["*/10 * * * *"]
   }
 }

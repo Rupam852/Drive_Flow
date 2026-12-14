@@ -157,4 +157,29 @@ export default {
 
     return response;
   },
+
+  // 5. Built-in Cloudflare Cron Trigger: Keeps BOTH Render backends warm every 10 minutes
+  async scheduled(event, env, ctx) {
+    const PRIMARY_BACKEND_URL = env.RENDER_BACKEND_URL || "https://drive-flow-rebase.onrender.com";
+    const HEAVY_BACKEND_URL = env.RENDER_HEAVY_URL || "https://drive-flow-yqs9.onrender.com";
+
+    const pingTarget = async (url) => {
+      try {
+        const res = await fetch(`${url}/api/auth/ping`, {
+          method: "GET",
+          headers: { "User-Agent": "Cloudflare-DriveFlow-KeepAlive" },
+        });
+        console.log(`[Cron] ${url} -> ${res.status}`);
+      } catch (err) {
+        console.error(`[Cron] ${url} failed:`, err.message);
+      }
+    };
+
+    ctx.waitUntil(
+      Promise.allSettled([
+        pingTarget(PRIMARY_BACKEND_URL),
+        pingTarget(HEAVY_BACKEND_URL),
+      ])
+    );
+  },
 };
