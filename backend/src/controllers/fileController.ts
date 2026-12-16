@@ -20,12 +20,22 @@ import {
   getB2ObjectStream,
   deleteB2Object,
 } from '../config/backblazeB2';
+import {
+  redisGet,
+  redisSet,
+  redisDel,
+  getFileCacheVersion,
+  invalidateFileCache,
+} from '../config/redis';
 
 const DRIVE_FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID as string;
 const B2_ROOT_ID = 'B2_ROOT';
 const B2_QUOTA_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB free tier
 
 const getOrCreateStorageConfig = async () => {
+  const cached = await redisGet<{ adminDefaultStorage: 'b2' | 'gdrive'; userStorageVisibility: 'b2' | 'gdrive' | 'both' }>('storage_config');
+  if (cached) return cached;
+
   let config = await StorageConfig.findOne();
   if (!config) {
     config = await StorageConfig.create({
@@ -33,7 +43,12 @@ const getOrCreateStorageConfig = async () => {
       userStorageVisibility: 'both',
     });
   }
-  return config;
+  const plain = {
+    adminDefaultStorage: config.adminDefaultStorage,
+    userStorageVisibility: config.userStorageVisibility,
+  };
+  await redisSet('storage_config', plain, 300);
+  return plain;
 };
 
 // Use memory storage so we can stream to Drive
@@ -146,6 +161,14 @@ export const listFiles = async (req: Request, res: Response) => {
       parentId = provider === 'b2' ? B2_ROOT_ID : DRIVE_FOLDER_ID;
     }
 
+    const cacheVer = await getFileCacheVersion();
+    const listCacheKey = `files:v${cacheVer}:${provider}:${isAdmin ? 'admin' : 'user'}:${parentId}`;
+    const cachedFiles = await redisGet<any[]>(listCacheKey);
+    if (cachedFiles) {
+      res.json(cachedFiles);
+      return;
+    }
+
     const mapDbItems = (dbFiles: any[], prov: 'b2' | 'gdrive') =>
       dbFiles.map((f) => ({
         id: f.fileId,
@@ -256,6 +279,7 @@ export const listFiles = async (req: Request, res: Response) => {
         return sized;
       });
 
+    await redisSet(listCacheKey, filesWithFolderSizes, 120);
     res.json(filesWithFolderSizes);
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
@@ -298,6 +322,7 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
         webViewLink: '',
       });
 
+      await invalidateFileCache();
       await logActivity((req as any).user?._id, 'upload', `Uploaded file to Backblaze B2: ${req.file.originalname}`);
       res.status(201).json({
         id: fileId,
@@ -334,6 +359,7 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       webViewLink: response.data.webViewLink ?? '',
     });
 
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'upload', `Uploaded file: ${req.file?.originalname}`);
 
     res.status(201).json({ ...response.data, storageProvider: 'gdrive' });
@@ -368,6 +394,7 @@ export const createFolder = async (req: AuthRequest, res: Response) => {
         status: 'active',
       });
 
+      await invalidateFileCache();
       await logActivity((req as any).user?._id, 'create_folder', `Created B2 folder: ${name}`);
       res.status(201).json({
         id: folderId,
@@ -398,6 +425,7 @@ export const createFolder = async (req: AuthRequest, res: Response) => {
       status: 'active',
     });
 
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'create_folder', `Created folder: ${name}`);
 
     res.status(201).json({ ...response.data, storageProvider: 'gdrive' });
@@ -437,6 +465,7 @@ export const createDoc = async (req: AuthRequest, res: Response) => {
       webViewLink: response.data.webViewLink ?? '',
     });
 
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'create_doc', `Created document: ${response.data.name ?? name}`);
 
     res.status(201).json(response.data);
@@ -458,6 +487,7 @@ export const renameFile = async (req: Request, res: Response) => {
 
     if (oldMeta.storageProvider === 'b2') {
       await FileMetadata.findOneAndUpdate({ fileId }, { name });
+      await invalidateFileCache();
       await logActivity((req as any).user?._id, 'rename', `Renamed item: "${oldName}" to "${name}"`);
       res.json({ id: fileId, name });
       return;
@@ -469,6 +499,7 @@ export const renameFile = async (req: Request, res: Response) => {
       fields: 'id, name',
     });
     await FileMetadata.findOneAndUpdate({ fileId }, { name });
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'rename', `Renamed item: "${oldName}" to "${name}"`);
     res.json(response.data);
   } catch (error) {
@@ -521,6 +552,7 @@ export const moveFiles = async (req: Request, res: Response) => {
     const filesToMove = await FileMetadata.find({ fileId: { $in: fileIds } }, 'name');
     const fileNames = filesToMove.map(f => `"${f.name}"`).join(', ');
 
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'move', `Moved ${fileIds.length} items (${fileNames}) to "${targetName}"`);
     res.json(results);
   } catch (error) {
@@ -582,6 +614,7 @@ export const trashFiles = async (req: Request, res: Response) => {
       { status: 'trashed' }
     );
 
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'trash', `Moved ${fileIds.length} items (${fileNames}) to trash`);
     res.json({ message: 'Items moved to trash' });
   } catch (error) {
@@ -907,6 +940,19 @@ export const getDriveStats = async (req: Request, res: Response) => {
           : cfg.userStorageVisibility;
     }
 
+    const isDeepClean = req.query.cleanup === 'true';
+    const cacheVer = await getFileCacheVersion();
+    const statsCacheKey = `stats:v${cacheVer}:${provider}:${isAdmin ? 'admin' : 'user'}`;
+    if (!isDeepClean) {
+      const cachedStats = await redisGet<any>(statsCacheKey);
+      if (cachedStats) {
+        res.json(cachedStats);
+        return;
+      }
+    } else {
+      await invalidateFileCache();
+    }
+
     // Only sync Google Drive if provider includes gdrive
     if (provider !== 'b2') {
       if (req.query.cleanup === 'true') {
@@ -1041,14 +1087,16 @@ export const getDriveStats = async (req: Request, res: Response) => {
       { $sort: { count: -1 } }
     ]);
 
-    res.json({
+    const statsPayload = {
       used: usedBytes.toString(),
       limit: limitBytes.toString(),
       totalFiles,
       totalFolders,
       types: typesRes,
       provider,
-    });
+    };
+    await redisSet(statsCacheKey, statsPayload, 120);
+    res.json(statsPayload);
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
   }
@@ -1194,6 +1242,14 @@ export const searchFiles = async (req: Request, res: Response) => {
           : cfg.userStorageVisibility;
     }
 
+    const cacheVer = await getFileCacheVersion();
+    const searchCacheKey = `search:v${cacheVer}:${provider}:${isAdmin ? 'admin' : 'user'}:${q.toLowerCase()}`;
+    const cachedSearch = await redisGet<any[]>(searchCacheKey);
+    if (cachedSearch) {
+      res.json(cachedSearch);
+      return;
+    }
+
     const rootFilter =
       provider === 'b2'
         ? B2_ROOT_ID
@@ -1231,6 +1287,7 @@ export const searchFiles = async (req: Request, res: Response) => {
       };
     });
 
+    await redisSet(searchCacheKey, mapped, 60);
     res.json(mapped);
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
@@ -1351,6 +1408,7 @@ export const restoreFile = async (req: Request, res: Response) => {
     }
     const meta = await FileMetadata.findOneAndUpdate({ fileId }, { status: 'active' });
     const name = meta ? meta.name : 'Untitled';
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'restore', `Restored item: "${name}"`);
     res.json({ message: 'File restored successfully' });
   } catch (error) {
@@ -1375,6 +1433,7 @@ export const restoreBulk = async (req: Request, res: Response) => {
       await FileMetadata.findOneAndUpdate({ fileId: id }, { status: 'active' });
     }
     const names = metas.map(m => `"${m.name}"`).join(', ');
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'bulk_restore', `Restored ${fileIds.length} items (${names})`);
     res.json({ message: 'Items restored' });
   } catch (error) {
@@ -1393,6 +1452,7 @@ export const restoreAll = async (req: Request, res: Response) => {
       item.status = 'active';
       await item.save();
     }
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'restore_all', 'Restored all items from trash');
     res.json({ message: 'All items restored' });
   } catch (error) {
@@ -1436,6 +1496,7 @@ export const deletePermanently = async (req: Request, res: Response) => {
 
     await FileMetadata.deleteMany({ fileId: { $in: idsToDelete } });
     
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'delete_permanent', `Permanently deleted ${fileIds.length} items (${names})`);
     res.json({ message: 'Items deleted permanently' });
   } catch (error) {
@@ -1466,6 +1527,7 @@ export const emptyTrash = async (req: Request, res: Response) => {
     }
     
     await FileMetadata.deleteMany({ rootId: { $in: [DRIVE_FOLDER_ID, B2_ROOT_ID] }, status: 'trashed' });
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'empty_trash', `Permanently deleted ${deletedCount} items from trash bin`);
     res.json({ message: 'Trash emptied' });
   } catch (error) {
@@ -1682,6 +1744,7 @@ export const finalizeUpload = async (req: AuthRequest, res: Response) => {
       status: 'active',
     });
 
+    await invalidateFileCache();
     await logActivity((req as any).user?._id, 'upload', `Uploaded file (${isB2 ? 'Backblaze B2' : 'Direct'}): ${name}`);
 
     res.status(201).json({ message: 'Metadata saved successfully', storageProvider: isB2 ? 'b2' : 'gdrive' });
@@ -1858,6 +1921,7 @@ export const toggleHideFile = async (req: Request, res: Response) => {
       }
     }
 
+    await invalidateFileCache();
     await logActivity(
       (req as any).user?._id,
       hide ? 'hide_file' : 'unhide_file',
@@ -1928,7 +1992,13 @@ export const getStorageConfig = async (req: Request, res: Response) => {
 export const updateStorageConfig = async (req: Request, res: Response) => {
   try {
     const { adminDefaultStorage, userStorageVisibility } = req.body;
-    const config = await getOrCreateStorageConfig();
+    let config = await StorageConfig.findOne();
+    if (!config) {
+      config = await StorageConfig.create({
+        adminDefaultStorage: 'b2',
+        userStorageVisibility: 'both',
+      });
+    }
 
     if (adminDefaultStorage === 'b2' || adminDefaultStorage === 'gdrive') {
       config.adminDefaultStorage = adminDefaultStorage;
@@ -1938,6 +2008,8 @@ export const updateStorageConfig = async (req: Request, res: Response) => {
     }
 
     await config.save();
+    await redisDel('storage_config');
+    await invalidateFileCache();
     res.json({
       adminDefaultStorage: config.adminDefaultStorage,
       userStorageVisibility: config.userStorageVisibility,
