@@ -18,32 +18,42 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
   }
 
   if (token) {
+    let decoded: any;
     try {
-      const decoded: any = jwt.verify(token, process.env.JWT_SECRET as string);
-      
-      // If this is a download-specific token, restrict it to download routes
-      if (decoded.purpose === 'download') {
-        const isDownloadRoute = req.path.includes('/download') || req.path.includes('/bulk-download');
-        if (!isDownloadRoute) {
-          return res.status(401).json({ message: 'Token not authorized for this action' });
-        }
-        
-        // Verify requested file matches the token scope
-        const fileId = req.params.id || req.query.fileId;
-        if (decoded.fileId && fileId && decoded.fileId !== fileId) {
-          return res.status(401).json({ message: 'Token not authorized for this file' });
-        }
-        
-        const requestedIds = req.query.fileIds as string;
-        if (decoded.fileIds && requestedIds && decoded.fileIds !== requestedIds) {
-          return res.status(401).json({ message: 'Token not authorized for these files' });
-        }
-      }
-
-      req.user = (await User.findById(decoded.id).select('-passwordHash')) as IUser;
-      return next();
+      decoded = jwt.verify(token, process.env.JWT_SECRET as string);
     } catch (error) {
       return res.status(401).json({ message: 'Not authorized, token failed' });
+    }
+
+    // If this is a download-specific token, restrict it to download routes
+    if (decoded.purpose === 'download') {
+      const isDownloadRoute = req.path.includes('/download') || req.path.includes('/bulk-download');
+      if (!isDownloadRoute) {
+        return res.status(401).json({ message: 'Token not authorized for this action' });
+      }
+      
+      // Verify requested file matches the token scope
+      const fileId = req.params.id || req.query.fileId;
+      if (decoded.fileId && fileId && decoded.fileId !== fileId) {
+        return res.status(401).json({ message: 'Token not authorized for this file' });
+      }
+      
+      const requestedIds = req.query.fileIds as string;
+      if (decoded.fileIds && requestedIds && decoded.fileIds !== requestedIds) {
+        return res.status(401).json({ message: 'Token not authorized for these files' });
+      }
+    }
+
+    try {
+      const user = await User.findById(decoded.id).select('-passwordHash');
+      if (!user) {
+        return res.status(401).json({ message: 'Not authorized, user not found' });
+      }
+      req.user = user as IUser;
+      return next();
+    } catch (dbError) {
+      console.error('[authMiddleware] Temporary DB error during user lookup:', (dbError as Error).message);
+      return res.status(503).json({ message: 'Service temporarily unavailable, please retry' });
     }
   }
 
