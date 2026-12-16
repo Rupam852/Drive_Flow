@@ -605,7 +605,7 @@ const downloadFile = async (req, res) => {
                 res.status(404).json({ message: 'B2 object key missing' });
                 return;
             }
-            if (req.query.redirect === 'true') {
+            if (req.query.redirect === 'true' || isInline) {
                 const presignedUrl = await (0, backblazeB2_1.getB2PresignedDownloadUrl)(accessMeta.b2Key, accessMeta.name, accessMeta.type || 'application/octet-stream', isInline);
                 res.redirect(302, presignedUrl);
                 return;

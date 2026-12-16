@@ -682,7 +682,7 @@ export const downloadFile = async (req: Request, res: Response) => {
         return;
       }
 
-      if (req.query.redirect === 'true') {
+      if (req.query.redirect === 'true' || isInline) {
         const presignedUrl = await getB2PresignedDownloadUrl(
           accessMeta.b2Key,
           accessMeta.name,
