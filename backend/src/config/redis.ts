@@ -3,8 +3,9 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || '';
-const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const cleanEnv = (val?: string) => (val || '').trim().replace(/^["']|["']$/g, '').trim();
+const REDIS_URL = cleanEnv(process.env.UPSTASH_REDIS_REST_URL);
+const REDIS_TOKEN = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
 const KEY_PREFIX = 'driveflow:';
 
 export const isRedisConfigured = (): boolean => Boolean(REDIS_URL && REDIS_TOKEN);
