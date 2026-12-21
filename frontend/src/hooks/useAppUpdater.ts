@@ -12,7 +12,7 @@ interface AppUpdateNotificationPlugin {
 
 export const AppUpdateNotification = registerPlugin<AppUpdateNotificationPlugin>('AppUpdateNotification');
 
-export const CURRENT_APP_VERSION = 'v1.3.0';
+export const CURRENT_APP_VERSION = 'v1.3.1';
 export const API_VERSION_URL = 'https://api.neofilestransfer.site/api/version/apk_f13b660ad8d24108';
 export const DEFAULT_DOWNLOAD_URL = 'https://neofilestransfer.site/download/723586892fd0';
 
