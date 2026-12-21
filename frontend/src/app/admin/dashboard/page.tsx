@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { HardDrive, File, Folder, Users, TrendingUp, RefreshCw, AlertCircle, CheckCircle, AlertTriangle, Info, X, Activity, Search, Trash2, Megaphone } from 'lucide-react';
+import { HardDrive, File, Folder, Users, TrendingUp, RefreshCw, AlertCircle, CheckCircle, AlertTriangle, Info, X, Activity, Search, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -50,9 +50,6 @@ export default function AdminDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [mounted, setMounted] = useState(false);
-  const [filesNoticeEnabled, setFilesNoticeEnabled] = useState(true);
-  const [filesNoticeText, setFilesNoticeText] = useState('New semester notes & lab assignments are updated here regularly.');
-  const [savingNotice, setSavingNotice] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; msg: string; type: 'success' | 'error' | 'info' | 'warning' }[]>([]);
   const router = useRouter();
 
@@ -135,21 +132,6 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleSaveNotice = async (nextEnabled = filesNoticeEnabled, nextText = filesNoticeText) => {
-    setSavingNotice(true);
-    try {
-      await api.put('/files/storage-config', {
-        filesNoticeEnabled: nextEnabled,
-        filesNoticeText: nextText,
-      });
-      addToast(nextEnabled ? 'Files Notice updated & visible to users!' : 'Files Notice hidden from users.', 'success');
-    } catch {
-      addToast('Failed to update Files Notice', 'error');
-    } finally {
-      setSavingNotice(false);
-    }
-  };
-
   useEffect(() => {
     try {
       const role = localStorage.getItem('role');
@@ -158,12 +140,6 @@ export default function AdminDashboard() {
       } else {
         setMounted(true);
         load();
-        api.get('/files/storage-config')
-          .then(res => {
-            if (typeof res.data?.filesNoticeEnabled === 'boolean') setFilesNoticeEnabled(res.data.filesNoticeEnabled);
-            if (typeof res.data?.filesNoticeText === 'string') setFilesNoticeText(res.data.filesNoticeText);
-          })
-          .catch(() => {});
       }
     } catch (e) {
       router.replace('/login');
@@ -483,65 +459,6 @@ export default function AdminDashboard() {
           </motion.div>
         </div>
       </div>
-
-      {/* User Files Screen Notice Control */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4 }}
-        className="glass-card p-5 sm:p-6 rounded-2xl border border-white/10 space-y-4"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/25 flex items-center justify-center text-sky-400 shrink-0">
-              <Megaphone className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-white font-semibold text-sm sm:text-base">Files Screen Notice</h3>
-              <p className="text-gray-400 text-xs">Display an announcement banner inside User &rarr; My Files</p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={filesNoticeEnabled}
-            disabled={savingNotice}
-            onClick={() => {
-              const next = !filesNoticeEnabled;
-              setFilesNoticeEnabled(next);
-              handleSaveNotice(next, filesNoticeText);
-            }}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all shrink-0 self-start sm:self-auto ${
-              filesNoticeEnabled
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                : 'bg-white/5 text-gray-400 border-white/10'
-            }`}
-          >
-            <span className={`w-2 h-2 rounded-full ${filesNoticeEnabled ? 'bg-emerald-400' : 'bg-gray-500'}`} />
-            <span>{filesNoticeEnabled ? 'Notice ON' : 'Notice OFF'}</span>
-          </button>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="text"
-            maxLength={200}
-            value={filesNoticeText}
-            onChange={(e) => setFilesNoticeText(e.target.value)}
-            placeholder="Write a notice for users (e.g. New notes uploaded)..."
-            className="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-sky-500/50"
-          />
-          <button
-            type="button"
-            disabled={savingNotice}
-            onClick={() => handleSaveNotice(filesNoticeEnabled, filesNoticeText)}
-            className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-all active:scale-95 disabled:opacity-50 shrink-0"
-          >
-            {savingNotice ? 'Saving...' : 'Save Notice'}
-          </button>
-        </div>
-      </motion.div>
 
       {/* All Activity Logs Modal Popup */}
       <AnimatePresence>

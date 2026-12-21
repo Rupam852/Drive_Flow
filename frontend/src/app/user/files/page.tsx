@@ -75,6 +75,7 @@ export default function UserFilesPage() {
   const [activeCategory, setActiveCategory] = useState('all');
   const [stats, setStats] = useState<any>(null);
   const [filesNotice, setFilesNotice] = useState<{ enabled: boolean; text: string } | null>(null);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
 
   useEffect(() => {
     api.get('/files/storage-config')
@@ -905,15 +906,6 @@ export default function UserFilesPage() {
             </div>
           </div>
 
-          {filesNotice?.enabled && filesNotice.text && (
-            <div className="flex-1 min-w-0 lg:max-w-md flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-400">
-              <Megaphone className="w-4 h-4 shrink-0" />
-              <p className="text-xs font-medium text-[var(--foreground)] line-clamp-2 sm:truncate" title={filesNotice.text}>
-                {filesNotice.text}
-              </p>
-            </div>
-          )}
-
           <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
             <div className="flex bg-white/5 p-1 rounded-2xl border border-[var(--color-border-val)]" role="group" aria-label="View mode">
               <button
@@ -937,6 +929,28 @@ export default function UserFilesPage() {
             </div>
           </div>
         </section>
+
+        {/* Slim Dismissible Notice Strip */}
+        {filesNotice?.enabled && filesNotice.text && !noticeDismissed && (
+          <div className="glass-card rounded-2xl px-4 py-2.5 border border-sky-500/25 bg-sky-500/[0.07] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-7 h-7 rounded-xl bg-sky-500/15 border border-sky-500/25 flex items-center justify-center text-sky-400 shrink-0">
+                <Megaphone className="w-3.5 h-3.5" />
+              </span>
+              <p className="text-xs sm:text-sm font-medium text-[var(--foreground)] truncate" title={filesNotice.text}>
+                {filesNotice.text}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNoticeDismissed(true)}
+              aria-label="Dismiss notice"
+              className="p-1.5 rounded-lg text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-white/10 transition-colors shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Search & Category Filter Bar */}
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
