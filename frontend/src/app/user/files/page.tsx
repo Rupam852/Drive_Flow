@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid, Megaphone } from 'lucide-react';
+import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid, Megaphone, RefreshCw } from 'lucide-react';
 import api, { getApiUrl } from '@/lib/api';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -23,6 +23,71 @@ interface DriveFile {
 
 const ROOT_ID = 'ROOT';
 const isFolder = (f: DriveFile) => f.mimeType === 'application/vnd.google-apps.folder';
+
+class FolderLRUCache {
+  private max: number;
+  private cache: Map<string, { files: DriveFile[]; timestamp: number }>;
+
+  constructor(max = 25) {
+    this.max = max;
+    this.cache = new Map();
+  }
+  get(key: string) {
+    const item = this.cache.get(key);
+    if (item) {
+      this.cache.delete(key);
+      this.cache.set(key, item);
+    }
+    return item;
+  }
+  set(key: string, files: DriveFile[]) {
+    if (this.cache.has(key)) {
+      this.cache.delete(key);
+    } else if (this.cache.size >= this.max) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey) this.cache.delete(oldestKey);
+    }
+    this.cache.set(key, { files, timestamp: Date.now() });
+  }
+  delete(key: string) {
+    this.cache.delete(key);
+  }
+  clear() {
+    this.cache.clear();
+  }
+}
+
+// Tab-level in-memory cache: persists across Next.js route/tab switches, resets on full page refresh
+let userFilesMemoryCache: {
+  userId: string;
+  folders: FolderLRUCache;
+  statsByFolder: Map<string, any>;
+  filesNotice: { enabled: boolean; text: string } | null;
+  noticeFetched: boolean;
+} | null = null;
+
+function getUserFilesCache() {
+  let currentUserId = '';
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem('user');
+      if (raw) {
+        const u = JSON.parse(raw);
+        currentUserId = u?._id || u?.id || u?.email || '';
+      }
+    } catch {}
+  }
+  if (!userFilesMemoryCache || userFilesMemoryCache.userId !== currentUserId) {
+    userFilesMemoryCache = {
+      userId: currentUserId,
+      folders: new FolderLRUCache(25),
+      statsByFolder: new Map(),
+      filesNotice: null,
+      noticeFetched: false,
+    };
+  }
+  return userFilesMemoryCache;
+}
 const isImage = (f: DriveFile) => f.mimeType.startsWith('image/');
 const isVideo = (f: DriveFile) => f.mimeType.startsWith('video/');
 const isConvertible = (f: DriveFile) => {
@@ -99,14 +164,23 @@ export default function UserFilesPage() {
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [openActionMenu, setOpenActionMenu] = useState<{ file: DriveFile; top: number; right: number; openUp: boolean } | null>(null);
 
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+
   useEffect(() => {
+    const cache = getUserFilesCache();
+    if (cache.noticeFetched) {
+      setFilesNotice(cache.filesNotice);
+      return;
+    }
     api.get('/files/storage-config')
       .then(res => {
-        if (res.data?.filesNoticeEnabled && res.data?.filesNoticeText) {
-          setFilesNotice({ enabled: true, text: res.data.filesNoticeText });
-        } else {
-          setFilesNotice(null);
-        }
+        const nextNotice =
+          res.data?.filesNoticeEnabled && res.data?.filesNoticeText
+            ? { enabled: true, text: res.data.filesNoticeText }
+            : null;
+        cache.filesNotice = nextNotice;
+        cache.noticeFetched = true;
+        setFilesNotice(nextNotice);
       })
       .catch(() => {});
   }, []);
@@ -130,14 +204,15 @@ export default function UserFilesPage() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const { pullDistance, isRefreshing, isPulling } = usePullToRefresh(async () => {
-    folderCacheRef.current.delete(currentFolder.id);
+    const cache = getUserFilesCache();
+    cache.folders.delete(currentFolder.id);
     if (!searchQuery) {
       await loadFiles(currentFolder.id, true, true);
     } else {
       const res = await api.get(`/files/search?q=${encodeURIComponent(searchQuery)}`);
       setFiles(res.data);
     }
-    await fetchStats();
+    await fetchStats(true);
   });
 
   // Animate fake counter 1→95 during indeterminate download phase
@@ -182,65 +257,21 @@ export default function UserFilesPage() {
   };
   const currentFolder = path[path.length - 1]!;
 
-  // 🧠 Smart LRU Cache (Max 25 folders in memory to prevent mobile RAM bloat)
-  class FolderLRUCache {
-    private max: number;
-    private cache: Map<string, { files: DriveFile[]; timestamp: number }>;
-    constructor(max = 25) {
-      this.max = max;
-      this.cache = new Map();
-    }
-    get(key: string) {
-      const item = this.cache.get(key);
-      if (item) {
-        this.cache.delete(key);
-        this.cache.set(key, item);
-      }
-      return item;
-    }
-    set(key: string, files: DriveFile[]) {
-      if (this.cache.has(key)) {
-        this.cache.delete(key);
-      } else if (this.cache.size >= this.max) {
-        const oldestKey = this.cache.keys().next().value;
-        if (oldestKey) this.cache.delete(oldestKey);
-      }
-      this.cache.set(key, { files, timestamp: Date.now() });
-    }
-    delete(key: string) {
-      this.cache.delete(key);
-    }
-    clear() {
-      this.cache.clear();
-    }
-  }
-
-  const folderCacheRef = useRef<FolderLRUCache>(new FolderLRUCache(25));
   const activeFolderIdRef = useRef<string>(currentFolder?.id || ROOT_ID);
   activeFolderIdRef.current = currentFolder?.id || ROOT_ID;
 
   const loadFiles = async (folderId: string, background = false, forceFresh = false) => {
     activeFolderIdRef.current = folderId;
+    const cache = getUserFilesCache();
     if (forceFresh) {
-      folderCacheRef.current.delete(folderId);
+      cache.folders.delete(folderId);
     }
-    const cached = folderCacheRef.current.get(folderId);
+    const cached = cache.folders.get(folderId);
 
     if (cached && !forceFresh) {
-      // 0ms instant display of cached folder contents - Zero flicker!
+      // 0ms instant display from tab memory cache on route/tab switches — zero reload & zero API spam
       setFiles(cached.files);
       setLoading(false);
-
-      // 🔄 SWR (Stale-While-Revalidate): Silently fetch fresh data in background
-      api.get(`/files?parentId=${folderId}`)
-        .then(res => {
-          folderCacheRef.current.set(folderId, res.data);
-          // Only update UI if user is still viewing this folder
-          if (activeFolderIdRef.current === folderId) {
-            setFiles(res.data);
-          }
-        })
-        .catch(err => console.error('SWR background sync failed:', err));
       return;
     }
 
@@ -249,7 +280,7 @@ export default function UserFilesPage() {
     }
     try {
       const res = await api.get(`/files?parentId=${folderId}`);
-      folderCacheRef.current.set(folderId, res.data);
+      cache.folders.set(folderId, res.data);
       if (activeFolderIdRef.current === folderId) {
         setFiles(res.data);
       }
@@ -262,11 +293,34 @@ export default function UserFilesPage() {
     }
   };
 
-  const fetchStats = async () => {
+  const fetchStats = async (forceFresh = false) => {
+    const folderId = currentFolder.id;
+    const cache = getUserFilesCache();
+    if (!forceFresh && cache.statsByFolder.has(folderId)) {
+      setStats(cache.statsByFolder.get(folderId));
+      return;
+    }
     try {
-      const res = await api.get(`/files/stats?parentId=${currentFolder.id}`);
+      const res = await api.get(`/files/stats?parentId=${folderId}`);
+      cache.statsByFolder.set(folderId, res.data);
       setStats(res.data);
     } catch (e) { console.error(e); }
+  };
+
+  const handleManualRefresh = async () => {
+    if (manualRefreshing) return;
+    setManualRefreshing(true);
+    try {
+      if (!searchQuery) {
+        await loadFiles(currentFolder.id, false, true);
+      } else {
+        const res = await api.get(`/files/search?q=${encodeURIComponent(searchQuery)}`);
+        setFiles(res.data);
+      }
+      await fetchStats(true);
+    } finally {
+      setManualRefreshing(false);
+    }
   };
 
   useEffect(() => {
@@ -805,9 +859,9 @@ export default function UserFilesPage() {
       setMovingIds([]);
       setSelected(new Set());
       setShowMoveModal(false);
-      folderCacheRef.current.clear();
+      getUserFilesCache().folders.clear();
       addToast('File moved successfully');
-      fetchStats();
+      fetchStats(true);
       await loadFiles(currentFolder.id, false, true);
     } catch (e) {
       console.error(e);
@@ -935,6 +989,16 @@ export default function UserFilesPage() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={manualRefreshing}
+              aria-label="Refresh files"
+              title="Refresh current folder"
+              className="p-2.5 rounded-2xl bg-white/5 border border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${manualRefreshing ? 'animate-spin text-sky-400' : ''}`} />
+            </button>
             <div className="flex bg-white/5 p-1 rounded-2xl border border-[var(--color-border-val)]" role="group" aria-label="View mode">
               <button
                 type="button"
