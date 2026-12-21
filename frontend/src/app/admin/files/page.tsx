@@ -197,6 +197,7 @@ function AdminFilesContent() {
   }, [path]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [actionFile, setActionFile] = useState<DriveFile | null>(null);
+  const [openActionMenu, setOpenActionMenu] = useState<{ file: DriveFile; top: number; right: number; openUp: boolean } | null>(null);
   const [renaming, setRenaming] = useState<DriveFile | null>(null);
   const [newName, setNewName] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -2332,37 +2333,35 @@ function AdminFilesContent() {
                       </td>
                       <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm whitespace-nowrap">{fmt(file.size, isFolder(file))}</td>
                       <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm hidden md:table-cell whitespace-nowrap">{new Date(file.modifiedTime).toLocaleDateString()}</td>
-                      <td className="px-2 sm:px-4 py-3">
-                        <div className="flex items-center gap-2 sm:gap-3 transition-opacity">
-                          <button onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
-                            onPointerDown={(e) => e.stopPropagation()} title="Download"
-                            className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
-                            <Download className="w-4 h-4" />
-                          </button>
-                          <button onClick={(e) => { e.stopPropagation(); setRenaming(file); setNewName(file.name); }}
-                            onPointerDown={(e) => e.stopPropagation()} title="Rename"
-                            className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button onClick={(e) => { e.stopPropagation(); setMovingIds([file.id]); setShowMoveModal(true); }}
-                            onPointerDown={(e) => e.stopPropagation()} title="Move"
-                            className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
-                            <Move className="w-4 h-4" />
-                          </button>
-                          <button onClick={(e) => { e.stopPropagation(); handleToggleHide(file); }}
-                            onPointerDown={(e) => e.stopPropagation()} title={file.isHidden ? 'Unhide (show to users)' : 'Hide from users'}
-                            className={`p-1.5 rounded-lg transition-colors ${file.isHidden ? 'text-amber-400 hover:bg-amber-500/20 hover:text-amber-300' : 'text-gray-400 hover:bg-amber-500/10 hover:text-amber-400'}`}>
-                            {file.isHidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                          <button onClick={(e) => { e.stopPropagation(); handleDelete([file.id]); }}
-                            onPointerDown={(e) => e.stopPropagation()} title="Delete"
-                            disabled={deletingIds.includes(file.id)}
-                            className="p-1.5 rounded-lg hover:bg-red-500/20 text-gray-400 hover:text-red-400 transition-colors">
-                            {deletingIds.includes(file.id)
-                              ? <span className="w-4 h-4 border border-current border-t-transparent rounded-full animate-spin inline-block" />
-                              : <Trash2 className="w-4 h-4" />}
-                          </button>
-                        </div>
+                      <td className="px-2 sm:px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const openUp = window.innerHeight - rect.bottom < 230;
+                            setOpenActionMenu((prev) =>
+                              prev?.file.id === file.id
+                                ? null
+                                : {
+                                    file,
+                                    top: openUp ? rect.top - 6 : rect.bottom + 6,
+                                    right: Math.max(12, window.innerWidth - rect.right),
+                                    openUp,
+                                  }
+                            );
+                          }}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          aria-label={`Actions for ${file.name}`}
+                          aria-expanded={openActionMenu?.file.id === file.id}
+                          className={`p-2 rounded-xl transition-colors inline-flex items-center justify-center ${
+                            openActionMenu?.file.id === file.id
+                              ? 'bg-purple-500/20 text-purple-400'
+                              : 'hover:bg-white/10 text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+                          }`}
+                        >
+                          <MoreVertical className="w-4 h-4" />
+                        </button>
                       </td>
                     </motion.tr>
                   ))}
@@ -2455,6 +2454,108 @@ function AdminFilesContent() {
             </div>
           )}
         </motion.div>
+
+        {/* Floating 3-Dot Action Menu (Desktop + Mobile) */}
+        <AnimatePresence>
+          {openActionMenu && (
+            <>
+              <div
+                className="fixed inset-0 z-[110]"
+                onClick={() => setOpenActionMenu(null)}
+                onPointerDown={() => setOpenActionMenu(null)}
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: openActionMenu.openUp ? 6 : -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: openActionMenu.openUp ? 6 : -6 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                onMouseLeave={() => setOpenActionMenu(null)}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: 'fixed',
+                  top: openActionMenu.openUp ? undefined : openActionMenu.top,
+                  bottom: openActionMenu.openUp ? window.innerHeight - openActionMenu.top : undefined,
+                  right: openActionMenu.right,
+                }}
+                className="z-[120] w-48 glass-card border border-[var(--glass-card-border)] rounded-2xl p-1.5 shadow-2xl space-y-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openActionMenu.file;
+                    setOpenActionMenu(null);
+                    handleDownload(target);
+                  }}
+                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                >
+                  <Download className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span>Download</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openActionMenu.file;
+                    setOpenActionMenu(null);
+                    setRenaming(target);
+                    setNewName(target.name);
+                  }}
+                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                >
+                  <Pencil className="w-4 h-4 text-purple-400 shrink-0" />
+                  <span>Rename</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openActionMenu.file;
+                    setOpenActionMenu(null);
+                    setMovingIds([target.id]);
+                    setShowMoveModal(true);
+                  }}
+                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                >
+                  <Move className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <span>Move</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openActionMenu.file;
+                    setOpenActionMenu(null);
+                    handleToggleHide(target);
+                  }}
+                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-amber-400 hover:bg-amber-500/10 rounded-xl transition-colors"
+                >
+                  {openActionMenu.file.isHidden ? (
+                    <EyeOff className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Eye className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{openActionMenu.file.isHidden ? 'Unhide (Show)' : 'Hide from Users'}</span>
+                </button>
+
+                <div className="my-1 border-t border-[var(--color-border-val)]" />
+
+                <button
+                  type="button"
+                  disabled={deletingIds.includes(openActionMenu.file.id)}
+                  onClick={() => {
+                    const target = openActionMenu.file;
+                    setOpenActionMenu(null);
+                    handleDelete([target.id]);
+                  }}
+                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/15 rounded-xl transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <span>Delete</span>
+                </button>
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
 
         {/* Rename Modal */}
         <AnimatePresence>
