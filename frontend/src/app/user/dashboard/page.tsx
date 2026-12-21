@@ -88,6 +88,7 @@ export default function UserDashboard() {
   const [stats, setStats] = useState<any>(null);
   const [quickItems, setQuickItems] = useState<DriveItem[]>([]);
   const [recentLogs, setRecentLogs] = useState<ActivityItem[]>([]);
+  const [showAllLogs, setShowAllLogs] = useState(false);
   const [userName, setUserName] = useState<string>('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -138,7 +139,7 @@ export default function UserDashboard() {
         setQuickItems(filesRes.data.slice(0, 5));
       }
       if (Array.isArray(logsRes.data)) {
-        setRecentLogs(logsRes.data.slice(0, 4));
+        setRecentLogs(logsRes.data);
       }
     } catch (e: any) {
       console.error(e);
@@ -167,6 +168,15 @@ export default function UserDashboard() {
       window.removeEventListener('online', handleReconnect);
     };
   }, [load]);
+
+  useEffect(() => {
+    if (!showAllLogs) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAllLogs(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAllLogs]);
 
   const { rawPct, usedPct } = useMemo(() => {
     let raw = 0;
@@ -552,23 +562,35 @@ export default function UserDashboard() {
           {...motionProps(0.32)}
           className="lg:col-span-3 glass-card p-5 sm:p-6 rounded-3xl border border-[var(--glass-card-border)]"
         >
-          <header className="flex items-center gap-2.5 mb-4">
-            <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center">
-              <Clock className="w-4 h-4 text-indigo-400" />
+          <header className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center">
+                <Clock className="w-4 h-4 text-indigo-400" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-[var(--foreground)]">Recent Activity</h3>
+                <p className="text-xs text-[var(--color-muted-val)]">Your latest file actions (24h)</p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-base font-semibold text-[var(--foreground)]">Recent Activity</h3>
-              <p className="text-xs text-[var(--color-muted-val)]">Your latest file actions</p>
-            </div>
+            {recentLogs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAllLogs(true)}
+                className="text-xs font-semibold text-purple-400 hover:text-purple-300 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl hover:bg-white/5 transition-colors focus-visible:outline-2 focus-visible:outline-purple-500 shrink-0"
+              >
+                <span>View all ({recentLogs.length})</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </header>
 
           {recentLogs.length === 0 ? (
             <p className="text-sm text-[var(--color-muted-val)] py-6 text-center">
-              No recent activity recorded yet.
+              No recent activity recorded in the last 24 hours.
             </p>
           ) : (
             <ul className="divide-y divide-[var(--color-border-val)]">
-              {recentLogs.map((log) => (
+              {recentLogs.slice(0, 4).map((log) => (
                 <li key={log._id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-8 h-8 rounded-xl bg-white/5 flex items-center justify-center shrink-0">
@@ -621,6 +643,69 @@ export default function UserDashboard() {
           })}
         </motion.section>
       </div>
+
+      {/* View All Activity Logs Modal (Last 24h) */}
+      {showAllLogs && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="all-logs-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          onClick={() => setShowAllLogs(false)}
+        >
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            onClick={(e) => e.stopPropagation()}
+            className="glass-card w-full max-w-lg max-h-[80vh] rounded-3xl border border-[var(--glass-card-border)] flex flex-col overflow-hidden shadow-2xl"
+          >
+            <header className="p-5 border-b border-[var(--color-border-val)] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center">
+                  <Clock className="w-4 h-4 text-indigo-400" />
+                </div>
+                <div>
+                  <h3 id="all-logs-title" className="text-base font-semibold text-[var(--foreground)]">
+                    Activity Logs
+                  </h3>
+                  <p className="text-xs text-[var(--color-muted-val)]">Last 24 hours ({recentLogs.length} entries)</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllLogs(false)}
+                aria-label="Close activity logs"
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-[var(--foreground)] border border-[var(--color-border-val)]"
+              >
+                Close
+              </button>
+            </header>
+
+            <div className="p-5 overflow-y-auto flex-1">
+              <ul className="divide-y divide-[var(--color-border-val)]">
+                {recentLogs.map((log) => (
+                  <li key={log._id} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-white/5 flex items-center justify-center shrink-0">
+                        {log.action === 'download' ? (
+                          <Download className="w-3.5 h-3.5 text-blue-400" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5 text-purple-400" />
+                        )}
+                      </div>
+                      <p className="text-xs sm:text-sm text-[var(--foreground)] break-words">{log.details}</p>
+                    </div>
+                    <span className="text-[11px] text-[var(--color-muted-val)] whitespace-nowrap shrink-0 tabular-nums">
+                      {timeAgo(log.timestamp)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }
