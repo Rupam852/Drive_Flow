@@ -14,6 +14,7 @@ router.get('/stats', authMiddleware_1.protect, fileController_1.getDriveStats);
 router.get('/admin-stats', authMiddleware_1.protect, fileController_1.getDriveStats);
 router.get('/admin-logs', authMiddleware_1.protect, authMiddleware_1.admin, fileController_1.getActivityLogs);
 router.get('/user-logs', authMiddleware_1.protect, fileController_1.getUserActivityLogs);
+router.delete('/user-logs', authMiddleware_1.protect, fileController_1.clearUserActivityLogs);
 router.delete('/admin-logs', authMiddleware_1.protect, authMiddleware_1.admin, fileController_1.clearActivityLogs);
 router.get('/admin-trash', authMiddleware_1.protect, authMiddleware_1.admin, fileController_1.getTrashedFiles);
 router.get('/admin-users', authMiddleware_1.protect, authMiddleware_1.admin, fileController_1.getAllUsers);

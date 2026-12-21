@@ -15,6 +15,7 @@ export declare const bulkDownload: (req: Request, res: Response) => Promise<void
 export declare const searchFiles: (req: Request, res: Response) => Promise<void>;
 export declare const getActivityLogs: (req: Request, res: Response) => Promise<void>;
 export declare const getUserActivityLogs: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const clearUserActivityLogs: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const getTrashedFiles: (req: Request, res: Response) => Promise<Response<any, Record<string, any>> | undefined>;
 export declare const restoreFile: (req: Request, res: Response) => Promise<void>;
 export declare const restoreBulk: (req: Request, res: Response) => Promise<void>;

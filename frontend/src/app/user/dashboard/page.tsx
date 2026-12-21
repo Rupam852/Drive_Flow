@@ -21,6 +21,7 @@ import {
   Film,
   Download,
   Eye,
+  Trash2,
 } from 'lucide-react';
 import api from '@/lib/api';
 import Link from 'next/link';
@@ -40,6 +41,15 @@ interface ActivityItem {
   details: string;
   timestamp: string;
 }
+
+// Tab-level in-memory cache: persists across Next.js route/tab switches, resets on full page refresh
+let dashboardMemoryCache: {
+  userId: string;
+  stats: any;
+  quickItems: DriveItem[];
+  recentLogs: ActivityItem[];
+  userName: string;
+} | null = null;
 
 const fmt = (bytes?: string) => {
   if (!bytes || bytes === '0' || isNaN(parseInt(bytes, 10))) return '0 B';
@@ -89,6 +99,7 @@ export default function UserDashboard() {
   const [quickItems, setQuickItems] = useState<DriveItem[]>([]);
   const [recentLogs, setRecentLogs] = useState<ActivityItem[]>([]);
   const [showAllLogs, setShowAllLogs] = useState(false);
+  const [clearingLogs, setClearingLogs] = useState(false);
   const [userName, setUserName] = useState<string>('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -101,19 +112,36 @@ export default function UserDashboard() {
     try {
       const role = localStorage.getItem('role');
       if (role !== 'user') {
+        dashboardMemoryCache = null;
         router.replace('/login');
         return;
       }
 
+      let currentUserId = '';
+      let currentFirstName = '';
       try {
         const storedUser = localStorage.getItem('user');
         if (storedUser) {
           const parsed = JSON.parse(storedUser);
-          if (parsed?.name) setUserName(parsed.name.split(' ')[0]);
+          currentUserId = parsed?._id || parsed?.email || '';
+          if (parsed?.name) currentFirstName = parsed.name.split(' ')[0];
+          if (currentFirstName) setUserName(currentFirstName);
         }
       } catch {}
 
       setMounted(true);
+
+      // Serve instantly from tab memory cache on route/tab switches unless manual refresh or user changed
+      if (!isManualRefresh && dashboardMemoryCache && dashboardMemoryCache.userId === currentUserId) {
+        setStats(dashboardMemoryCache.stats);
+        setQuickItems(dashboardMemoryCache.quickItems);
+        setRecentLogs(dashboardMemoryCache.recentLogs);
+        if (dashboardMemoryCache.userName) setUserName(dashboardMemoryCache.userName);
+        setError('');
+        setLoading(false);
+        return;
+      }
+
       if (isManualRefresh) setRefreshing(true);
 
       const [statsRes, filesRes, logsRes] = await Promise.all([
@@ -131,15 +159,29 @@ export default function UserDashboard() {
         }
       }
 
+      const nextStats = statsRes.data ?? dashboardMemoryCache?.stats ?? null;
+      const nextQuick = Array.isArray(filesRes.data) ? filesRes.data.slice(0, 5) : (dashboardMemoryCache?.quickItems ?? []);
+      const nextLogs = Array.isArray(logsRes.data) ? logsRes.data : (dashboardMemoryCache?.recentLogs ?? []);
+
       if (statsRes.data) {
         setStats(statsRes.data);
         setError('');
       }
       if (Array.isArray(filesRes.data)) {
-        setQuickItems(filesRes.data.slice(0, 5));
+        setQuickItems(nextQuick);
       }
       if (Array.isArray(logsRes.data)) {
-        setRecentLogs(logsRes.data);
+        setRecentLogs(nextLogs);
+      }
+
+      if (statsRes.data) {
+        dashboardMemoryCache = {
+          userId: currentUserId,
+          stats: nextStats,
+          quickItems: nextQuick,
+          recentLogs: nextLogs,
+          userName: currentFirstName,
+        };
       }
     } catch (e: any) {
       console.error(e);
@@ -159,7 +201,7 @@ export default function UserDashboard() {
   useEffect(() => {
     const handleReconnect = () => {
       setError('');
-      load();
+      load(true);
     };
     window.addEventListener('app:network-reconnected', handleReconnect);
     window.addEventListener('online', handleReconnect);
@@ -238,6 +280,23 @@ export default function UserDashboard() {
           transition: { duration: 0.32, delay, ease: [0.22, 1, 0.36, 1] as const },
         };
 
+  const handleClearUserLogs = async () => {
+    if (clearingLogs) return;
+    setClearingLogs(true);
+    try {
+      await api.delete('/files/user-logs');
+      setRecentLogs([]);
+      if (dashboardMemoryCache) {
+        dashboardMemoryCache.recentLogs = [];
+      }
+      setShowAllLogs(false);
+    } catch (err) {
+      console.error('Failed to clear user logs:', err);
+    } finally {
+      setClearingLogs(false);
+    }
+  };
+
   if (!mounted || loading) {
     return (
       <div className="space-y-6 pb-6" aria-busy="true" aria-label="Loading dashboard">
@@ -315,8 +374,8 @@ export default function UserDashboard() {
         {...motionProps(0)}
         className="glass-card liquid-spotlight relative overflow-hidden rounded-3xl p-5 sm:p-7 border border-[var(--glass-card-border)]"
       >
-        <div className="pointer-events-none absolute -top-20 -right-16 w-60 h-60 rounded-full bg-purple-500/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-20 -left-16 w-52 h-52 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute -top-20 -right-16 w-60 h-60 rounded-full bg-sky-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 -left-16 w-52 h-52 rounded-full bg-teal-500/10 blur-3xl" />
 
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <hgroup className="space-y-1.5">
@@ -344,7 +403,7 @@ export default function UserDashboard() {
             </button>
             <Link
               href="/user/files"
-              className="inline-flex items-center gap-2 px-5 h-11 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-sm font-semibold shadow-lg shadow-purple-500/25 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-purple-400"
+              className="inline-flex items-center gap-2 px-5 h-11 rounded-2xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 !text-white text-sm font-semibold shadow-lg shadow-sky-500/20 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-sky-400"
             >
               <FolderOpen className="w-4 h-4" />
               <span>Browse Files</span>
@@ -672,14 +731,28 @@ export default function UserDashboard() {
                   <p className="text-xs text-[var(--color-muted-val)]">Last 24 hours ({recentLogs.length} entries)</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAllLogs(false)}
-                aria-label="Close activity logs"
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-[var(--foreground)] border border-[var(--color-border-val)]"
-              >
-                Close
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {recentLogs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearUserLogs}
+                    disabled={clearingLogs}
+                    aria-label="Clean all activity logs"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/25 transition-colors disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{clearingLogs ? 'Cleaning...' : 'Clean All'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowAllLogs(false)}
+                  aria-label="Close activity logs"
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-[var(--foreground)] border border-[var(--color-border-val)]"
+                >
+                  Close
+                </button>
+              </div>
             </header>
 
             <div className="p-5 overflow-y-auto flex-1">

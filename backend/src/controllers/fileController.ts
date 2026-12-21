@@ -1324,6 +1324,17 @@ export const getUserActivityLogs = async (req: AuthRequest, res: Response) => {
   }
 };
 
+// @desc  Clear current user's own activity logs
+// @route DELETE /api/files/user-logs
+export const clearUserActivityLogs = async (req: AuthRequest, res: Response) => {
+  try {
+    await ActivityLog.deleteMany({ user: req.user?._id });
+    res.json({ message: 'Your activity logs cleared successfully' });
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
 // @desc  Get all trashed files
 export const getTrashedFiles = async (req: Request, res: Response) => {
   try {

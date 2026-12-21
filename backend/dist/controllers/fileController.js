@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.updateStorageConfig = exports.getStorageConfig = exports.getDownloadToken = exports.toggleHideFile = exports.findDuplicates = exports.getFileMetadata = exports.clearActivityLogs = exports.getDownloadLink = exports.finalizeUpload = exports.uploadProxy = exports.getUploadSession = exports.deleteUser = exports.updateUserStatus = exports.getAllUsers = exports.emptyTrash = exports.deletePermanently = exports.restoreAll = exports.restoreBulk = exports.restoreFile = exports.getTrashedFiles = exports.getUserActivityLogs = exports.getActivityLogs = exports.searchFiles = exports.bulkDownload = exports.getDriveStats = exports.downloadFile = exports.trashFiles = exports.moveFiles = exports.renameFile = exports.createDoc = exports.createFolder = exports.uploadFile = exports.listFiles = exports.upload = void 0;
+exports.updateStorageConfig = exports.getStorageConfig = exports.getDownloadToken = exports.toggleHideFile = exports.findDuplicates = exports.getFileMetadata = exports.clearActivityLogs = exports.getDownloadLink = exports.finalizeUpload = exports.uploadProxy = exports.getUploadSession = exports.deleteUser = exports.updateUserStatus = exports.getAllUsers = exports.emptyTrash = exports.deletePermanently = exports.restoreAll = exports.restoreBulk = exports.restoreFile = exports.getTrashedFiles = exports.clearUserActivityLogs = exports.getUserActivityLogs = exports.getActivityLogs = exports.searchFiles = exports.bulkDownload = exports.getDriveStats = exports.downloadFile = exports.trashFiles = exports.moveFiles = exports.renameFile = exports.createDoc = exports.createFolder = exports.uploadFile = exports.listFiles = exports.upload = void 0;
 const axios_1 = __importDefault(require("axios"));
 const stream_1 = require("stream");
 const multer_1 = __importDefault(require("multer"));
@@ -1162,6 +1162,18 @@ const getUserActivityLogs = async (req, res) => {
     }
 };
 exports.getUserActivityLogs = getUserActivityLogs;
+// @desc  Clear current user's own activity logs
+// @route DELETE /api/files/user-logs
+const clearUserActivityLogs = async (req, res) => {
+    try {
+        await ActivityLog_1.ActivityLog.deleteMany({ user: req.user?._id });
+        res.json({ message: 'Your activity logs cleared successfully' });
+    }
+    catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+exports.clearUserActivityLogs = clearUserActivityLogs;
 // @desc  Get all trashed files
 const getTrashedFiles = async (req, res) => {
     try {

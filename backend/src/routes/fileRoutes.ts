@@ -13,6 +13,7 @@ import {
   bulkDownload,
   getActivityLogs,
   getUserActivityLogs,
+  clearUserActivityLogs,
   getTrashedFiles,
   restoreFile,
   getAllUsers,
@@ -46,6 +47,7 @@ router.get('/stats', protect, getDriveStats);
 router.get('/admin-stats', protect, getDriveStats);
 router.get('/admin-logs', protect, admin, getActivityLogs);
 router.get('/user-logs', protect, getUserActivityLogs);
+router.delete('/user-logs', protect, clearUserActivityLogs);
 router.delete('/admin-logs', protect, admin, clearActivityLogs);
 router.get('/admin-trash', protect, admin, getTrashedFiles);
 router.get('/admin-users', protect, admin, getAllUsers);
