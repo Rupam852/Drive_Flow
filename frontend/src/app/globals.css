@@ -21,71 +21,72 @@
 }
 
 :root, .dark {
-  --background: #080711;
-  --foreground: #f8fafc;
-  --color-surface-val: rgba(18, 16, 32, 0.6);
-  --color-surface-hover-val: rgba(30, 27, 54, 0.85);
+  /* Calm Midnight Slate (Eye-Comfort Dark Mode) */
+  --background: #0e131f;
+  --foreground: #e2e8f0;
+  --color-surface-val: rgba(22, 29, 46, 0.72);
+  --color-surface-hover-val: rgba(30, 41, 59, 0.88);
   --color-muted-val: #94a3b8;
-  --color-border-val: rgba(255, 255, 255, 0.08);
+  --color-border-val: rgba(148, 163, 184, 0.14);
 
-  --glass-card-bg: rgba(15, 23, 42, 0.75);
-  --glass-card-border: rgba(255, 255, 255, 0.1);
-  --glass-card-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+  --glass-card-bg: rgba(22, 29, 46, 0.78);
+  --glass-card-border: rgba(148, 163, 184, 0.16);
+  --glass-card-shadow: 0 20px 50px rgba(2, 6, 23, 0.42);
 
-  --soft-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.03) 100%);
-  --soft-glass-border: rgba(255, 255, 255, 0.08);
-  --soft-glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  --soft-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 100%);
+  --soft-glass-border: rgba(148, 163, 184, 0.14);
+  --soft-glass-shadow: 0 10px 30px rgba(2, 6, 23, 0.28);
 
-  --gradient-bg-1: #05040a;
-  --gradient-bg-2: #0f0b21;
-  --gradient-bg-3: #080614;
-  --gradient-bg-4: #0f0b21;
+  --gradient-bg-1: #0b101b;
+  --gradient-bg-2: #121829;
+  --gradient-bg-3: #0e131f;
+  --gradient-bg-4: #151c30;
 
-  --input-bg: rgba(0, 0, 0, 0.25);
-  --input-border: rgba(255, 255, 255, 0.1);
-  --input-text: #ffffff;
+  --input-bg: rgba(15, 23, 42, 0.55);
+  --input-border: rgba(148, 163, 184, 0.2);
+  --input-text: #e2e8f0;
   --input-placeholder: #64748b;
 
-  --scrollbar-thumb: rgba(255, 255, 255, 0.15);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.25);
+  --scrollbar-thumb: rgba(148, 163, 184, 0.2);
+  --scrollbar-thumb-hover: rgba(148, 163, 184, 0.32);
 }
 
 .light {
-  /* Apple Frosted White Glass Palette */
-  --background: #eef2f9;
-  --foreground: #0f172a;
-  --color-surface-val: rgba(255, 255, 255, 0.78);
-  --color-surface-hover-val: rgba(241, 245, 249, 0.92);
-  --color-muted-val: #475569;
-  --color-border-val: rgba(148, 163, 184, 0.35);
+  /* Soft Mist & Off-White (Eye-Comfort Light Mode) */
+  --background: #f3f5f9;
+  --foreground: #1e293b;
+  --color-surface-val: rgba(250, 251, 253, 0.86);
+  --color-surface-hover-val: rgba(241, 245, 249, 0.96);
+  --color-muted-val: #5b6b82;
+  --color-border-val: rgba(148, 163, 184, 0.32);
 
-  --glass-card-bg: rgba(255, 255, 255, 0.82);
-  --glass-card-border: rgba(203, 213, 225, 0.9);
-  --glass-card-shadow: 0 10px 30px -6px rgba(99, 102, 241, 0.12), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
+  --glass-card-bg: rgba(250, 251, 253, 0.86);
+  --glass-card-border: rgba(203, 213, 225, 0.85);
+  --glass-card-shadow: 0 10px 30px -6px rgba(99, 102, 241, 0.10), 0 2px 8px -2px rgba(15, 23, 42, 0.04);
 
-  --soft-glass-bg: rgba(255, 255, 255, 0.72);
-  --soft-glass-border: rgba(226, 232, 240, 0.9);
-  --soft-glass-shadow: 0 6px 20px -4px rgba(99, 102, 241, 0.09);
+  --soft-glass-bg: rgba(250, 251, 253, 0.8);
+  --soft-glass-border: rgba(203, 213, 225, 0.85);
+  --soft-glass-shadow: 0 6px 20px -4px rgba(99, 102, 241, 0.08);
 
   --gradient-bg-1: #eef2ff;
-  --gradient-bg-2: #f0f9ff;
+  --gradient-bg-2: #f3f5f9;
   --gradient-bg-3: #f5f3ff;
-  --gradient-bg-4: #e0e7ff;
+  --gradient-bg-4: #e8eef8;
 
-  --input-bg: rgba(255, 255, 255, 0.9);
+  --input-bg: rgba(250, 251, 253, 0.95);
   --input-border: #cbd5e1;
-  --input-text: #0f172a;
+  --input-text: #1e293b;
   --input-placeholder: #94a3b8;
 
-  --scrollbar-thumb: rgba(0, 0, 0, 0.15);
-  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.25);
+  --scrollbar-thumb: rgba(15, 23, 42, 0.15);
+  --scrollbar-thumb-hover: rgba(15, 23, 42, 0.25);
 }
 
 .light body {
   background:
-    radial-gradient(at 15% 15%, rgba(139, 92, 246, 0.10) 0px, transparent 50%),
-    radial-gradient(at 85% 80%, rgba(56, 189, 248, 0.10) 0px, transparent 50%),
-    #eef2f9;
+    radial-gradient(at 15% 15%, rgba(99, 102, 241, 0.08) 0px, transparent 50%),
+    radial-gradient(at 85% 80%, rgba(56, 189, 248, 0.08) 0px, transparent 50%),
+    #f3f5f9;
 }
 
 .lazy-section {

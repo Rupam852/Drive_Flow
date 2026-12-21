@@ -206,7 +206,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
   // While mounting or verifying, show a stable loading screen
   if (!mounted || !authorized) {
     return (
-      <div className="min-h-screen bg-[#080711] flex flex-col items-center justify-center text-white">
+      <div className="min-h-screen bg-[var(--background)] flex flex-col items-center justify-center text-[var(--foreground)]">
         <div className="flex flex-col items-center gap-4 animate-fade-in">
           <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
           <p className="text-sm text-gray-400 font-medium tracking-wide">Connecting...</p>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid, Megaphone, RefreshCw, Share2, Star, Info, ArrowUpDown } from 'lucide-react';
+import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid, Megaphone, RefreshCw, Share2, Star, Info, ArrowUpDown, ChevronDown, Clock, HardDrive, FileSpreadsheet, Music, Archive } from 'lucide-react';
 import { canShareFilesOnDevice, shareDownloadedBlob } from '@/lib/shareFile';
 import api, { getApiUrl } from '@/lib/api';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
@@ -10,6 +10,7 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import CloudLogo from '@/components/CloudLogo';
+import MaterialPullRefresh from '@/components/MaterialPullRefresh';
 
 
 interface DriveFile {
@@ -102,11 +103,93 @@ const isConvertible = (f: DriveFile) => {
 const isDoc = (f: DriveFile) => isConvertible(f) || f.mimeType.includes('pdf') || f.mimeType.includes('text');
 
 const FileIcon = ({ file }: { file: DriveFile }) => {
-  if (isFolder(file)) return <Folder className="w-5 h-5 text-yellow-400 shrink-0" />;
-  if (isImage(file)) return <Image className="w-5 h-5 text-blue-400 shrink-0" />;
-  if (file.mimeType === 'application/vnd.google-apps.document') return <FileText className="w-5 h-5 text-blue-300 shrink-0" />;
-  if (file.mimeType.startsWith('video/')) return <Film className="w-5 h-5 text-purple-400 shrink-0" />;
-  return <File className="w-5 h-5 text-gray-400 shrink-0" />;
+  const mime = (file?.mimeType || '').toLowerCase();
+  const name = (file?.name || '').toLowerCase();
+
+  if (isFolder(file)) {
+    return <Folder className="w-5 h-5 text-amber-500 dark:text-amber-400 fill-amber-400/15 shrink-0" />;
+  }
+
+  // PDF — crisp red PDF badge
+  if (mime.includes('pdf') || name.endsWith('.pdf')) {
+    return (
+      <div className="flex flex-col items-center justify-center leading-none shrink-0 text-rose-500 dark:text-rose-400">
+        <FileText className="w-4 h-4" />
+        <span className="text-[7px] font-extrabold tracking-tighter mt-0.5">PDF</span>
+      </div>
+    );
+  }
+
+  // Word / Google Docs — crisp blue DOC badge
+  if (
+    mime.includes('wordprocessingml') ||
+    mime.includes('msword') ||
+    mime === 'application/vnd.google-apps.document' ||
+    name.endsWith('.docx') ||
+    name.endsWith('.doc')
+  ) {
+    return (
+      <div className="flex flex-col items-center justify-center leading-none shrink-0 text-blue-600 dark:text-blue-400">
+        <FileText className="w-4 h-4" />
+        <span className="text-[7px] font-extrabold tracking-tighter mt-0.5">DOC</span>
+      </div>
+    );
+  }
+
+  // Excel / Google Sheets
+  if (
+    mime.includes('spreadsheetml') ||
+    mime.includes('excel') ||
+    mime === 'application/vnd.google-apps.spreadsheet' ||
+    name.endsWith('.xlsx') ||
+    name.endsWith('.xls') ||
+    name.endsWith('.csv')
+  ) {
+    return <FileSpreadsheet className="w-5 h-5 text-emerald-500 dark:text-emerald-400 shrink-0" />;
+  }
+
+  // PowerPoint / Slides
+  if (
+    mime.includes('presentationml') ||
+    mime.includes('powerpoint') ||
+    mime === 'application/vnd.google-apps.presentation' ||
+    name.endsWith('.pptx') ||
+    name.endsWith('.ppt')
+  ) {
+    return (
+      <div className="flex flex-col items-center justify-center leading-none shrink-0 text-orange-500 dark:text-orange-400">
+        <FileText className="w-4 h-4" />
+        <span className="text-[7px] font-extrabold tracking-tighter mt-0.5">PPT</span>
+      </div>
+    );
+  }
+
+  // Images
+  if (isImage(file) || /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(name)) {
+    return <Image className="w-5 h-5 text-sky-500 dark:text-sky-400 shrink-0" />;
+  }
+
+  // Videos
+  if (isVideo(file) || /\.(mp4|mkv|mov|webm|avi)$/i.test(name)) {
+    return <Film className="w-5 h-5 text-purple-500 dark:text-purple-400 shrink-0" />;
+  }
+
+  // Audio
+  if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac)$/i.test(name)) {
+    return <Music className="w-5 h-5 text-pink-500 dark:text-pink-400 shrink-0" />;
+  }
+
+  // Archives
+  if (mime.includes('zip') || mime.includes('rar') || mime.includes('7z') || /\.(zip|rar|7z|tar|gz)$/i.test(name)) {
+    return <Archive className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />;
+  }
+
+  // Plain text / code
+  if (mime.startsWith('text/') || /\.(txt|md|json|js|ts|py|java|c|cpp|html|css)$/i.test(name)) {
+    return <FileText className="w-5 h-5 text-cyan-500 dark:text-cyan-400 shrink-0" />;
+  }
+
+  return <File className="w-5 h-5 text-slate-400 shrink-0" />;
 };
 
 const fmt = (bytes?: string, isFolder?: boolean) => {
@@ -161,6 +244,7 @@ export default function UserFilesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [sortBy, setSortBy] = useState<'name-asc' | 'newest' | 'size-desc'>('name-asc');
+  const [sortMenuPos, setSortMenuPos] = useState<{ top: number; right: number } | null>(null);
   const [starredIds, setStarredIds] = useState<Set<string>>(new Set());
   const [detailsFile, setDetailsFile] = useState<DriveFile | null>(null);
   const [stats, setStats] = useState<any>(null);
@@ -211,6 +295,11 @@ export default function UserFilesPage() {
     const cache = getUserFilesCache();
     if (cache.noticeFetched) {
       setFilesNotice(cache.filesNotice);
+      try {
+        if (cache.filesNotice?.text && sessionStorage.getItem('driveflow_dismissed_notice') === cache.filesNotice.text) {
+          setNoticeDismissed(true);
+        }
+      } catch {}
       return;
     }
     api.get('/files/storage-config')
@@ -222,6 +311,11 @@ export default function UserFilesPage() {
         cache.filesNotice = nextNotice;
         cache.noticeFetched = true;
         setFilesNotice(nextNotice);
+        try {
+          if (nextNotice?.text && sessionStorage.getItem('driveflow_dismissed_notice') === nextNotice.text) {
+            setNoticeDismissed(true);
+          }
+        } catch {}
       })
       .catch(() => {});
   }, []);
@@ -477,6 +571,7 @@ export default function UserFilesPage() {
           target.isContentEditable);
 
       if (e.key === 'Escape') {
+        if (sortMenuPos) { setSortMenuPos(null); return; }
         if (openActionMenu) { setOpenActionMenu(null); return; }
         if (detailsFile) { setDetailsFile(null); return; }
         if (previewFile) { setPreviewFile(null); setPreviewToken(''); return; }
@@ -484,7 +579,7 @@ export default function UserFilesPage() {
         if (showMoveModal) { setShowMoveModal(false); return; }
         if (zipNameModal) { setZipNameModal(false); return; }
       } else if (e.key === 'Backspace' && !isTyping) {
-        if (previewFile || detailsFile || showDownloadModal || showMoveModal || zipNameModal || openActionMenu) return;
+        if (previewFile || detailsFile || showDownloadModal || showMoveModal || zipNameModal || openActionMenu || sortMenuPos) return;
         if (path.length > 1) {
           e.preventDefault();
           breadcrumbNav(path.length - 2);
@@ -494,7 +589,7 @@ export default function UserFilesPage() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [openActionMenu, detailsFile, previewFile, showDownloadModal, showMoveModal, zipNameModal, path.length]);
+  }, [openActionMenu, sortMenuPos, detailsFile, previewFile, showDownloadModal, showMoveModal, zipNameModal, path.length]);
 
   const navigate = (folder: DriveFile) => {
     setSelected(new Set());
@@ -1022,23 +1117,8 @@ export default function UserFilesPage() {
 
   return (
     <>
-      <AnimatePresence>
-        {isPulling && (
-          <motion.div
-            initial={{ opacity: 0, y: -50 }}
-            animate={{ opacity: 1, y: pullDistance - 40 }}
-            exit={{ opacity: 0, y: -50 }}
-            transition={{ type: 'spring', damping: 15 }}
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] bg-purple-600/80 backdrop-blur-md border border-white/10 p-2.5 rounded-full shadow-2xl flex items-center justify-center text-white"
-          >
-            {isRefreshing ? (
-              <Loader2 className="w-5 h-5 animate-spin text-purple-200" />
-            ) : (
-              <ArrowDown className="w-5 h-5 text-purple-200 transition-transform duration-200" style={{ transform: `rotate(${Math.min(180, (pullDistance / 50) * 180)}deg)` }} />
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Google Material 3 Pull-to-Refresh Indicator */}
+      <MaterialPullRefresh pullDistance={pullDistance} isRefreshing={isRefreshing} isPulling={isPulling} />
 
       <motion.div
         className="space-y-4"
@@ -1138,7 +1218,14 @@ export default function UserFilesPage() {
             </div>
             <button
               type="button"
-              onClick={() => setNoticeDismissed(true)}
+              onClick={() => {
+                setNoticeDismissed(true);
+                try {
+                  if (filesNotice?.text) {
+                    sessionStorage.setItem('driveflow_dismissed_notice', filesNotice.text);
+                  }
+                } catch {}
+              }}
               aria-label="Dismiss notice"
               className="p-1.5 rounded-lg text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
             >
@@ -1147,65 +1234,170 @@ export default function UserFilesPage() {
           </div>
         )}
 
-        {/* Search & Category Filter Bar */}
+        {/* Search, Category Filter Bar & Pinned Sort */}
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-          <div className="relative w-full md:max-w-md group">
-            <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-[var(--color-muted-val)] group-focus-within:text-sky-400 transition-colors">
-              <Search className="w-4 h-4" />
+          {/* Search + Mobile Sort */}
+          <div className="flex items-center gap-2 w-full md:max-w-sm">
+            <div className="relative flex-1 min-w-0 group">
+              <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-[var(--color-muted-val)] group-focus-within:text-sky-400 transition-colors">
+                <Search className="w-4 h-4" />
+              </div>
+              <input
+                type="text"
+                placeholder="Search files & folders..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-11 pr-10 py-2.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-2xl text-sm text-[var(--input-text)] placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-sky-500/40 transition-all"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute inset-y-0 right-3 flex items-center text-[var(--color-muted-val)] hover:text-[var(--foreground)]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
-            <input
-              type="text"
-              placeholder="Search files & folders..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-11 pr-10 py-2.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-2xl text-sm text-[var(--input-text)] placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-sky-500/40 transition-all"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute inset-y-0 right-3 flex items-center text-[var(--color-muted-val)] hover:text-[var(--foreground)]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+
+            {/* Mobile-only Pinned Sort Button */}
+            <button
+              type="button"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setSortMenuPos((prev) =>
+                  prev
+                    ? null
+                    : {
+                        top: rect.bottom + 8,
+                        right: Math.max(12, window.innerWidth - rect.right),
+                      }
+                );
+              }}
+              aria-label="Sort files"
+              aria-expanded={Boolean(sortMenuPos)}
+              className={`md:hidden inline-flex items-center gap-1.5 px-3 py-2.5 rounded-2xl text-xs font-semibold border shrink-0 cursor-pointer transition-all ${
+                sortMenuPos
+                  ? 'bg-sky-500/15 text-sky-500 border-sky-500/40'
+                  : 'bg-slate-100/90 dark:bg-white/5 text-[var(--foreground)] border-[var(--color-border-val)]'
+              }`}
+            >
+              <ArrowUpDown className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+              <ChevronDown className={`w-3.5 h-3.5 text-[var(--color-muted-val)] transition-transform duration-150 ${sortMenuPos ? 'rotate-180' : ''}`} />
+            </button>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full md:w-auto pb-0.5">
-            {[
-              { id: 'all', label: 'All', icon: <Home className="w-3.5 h-3.5" /> },
-              { id: 'folders', label: 'Folders', icon: <Folder className="w-3.5 h-3.5 text-amber-400" /> },
-              { id: 'images', label: 'Images', icon: <Image className="w-3.5 h-3.5 text-sky-400" /> },
-              { id: 'docs', label: 'Docs', icon: <FileText className="w-3.5 h-3.5 text-emerald-400" /> },
-              { id: 'videos', label: 'Videos', icon: <Film className="w-3.5 h-3.5 text-purple-400" /> },
-              { id: 'starred', label: 'Starred', icon: <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400/40" /> },
-            ].map(cat => (
-              <button key={cat.id} onClick={() => setActiveCategory(cat.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold transition-all border shrink-0 cursor-pointer
-                ${activeCategory === cat.id
-                    ? 'bg-sky-600 !text-white border-sky-500 shadow-sm shadow-sky-500/20'
-                    : 'bg-slate-100/90 dark:bg-white/5 text-[var(--color-muted-val)] border-[var(--color-border-val)] hover:bg-slate-200/80 dark:hover:bg-white/10 hover:text-[var(--foreground)]'}`}>
-                {cat.icon} <span>{cat.label}</span>
-              </button>
-            ))}
-
-            {/* Sort Dropdown */}
-            <div className="relative flex items-center shrink-0">
-              <ArrowUpDown className="w-3.5 h-3.5 text-[var(--color-muted-val)] absolute left-3 pointer-events-none" />
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'name-asc' | 'newest' | 'size-desc')}
-                aria-label="Sort files"
-                className="pl-8 pr-3 py-2 rounded-2xl text-xs font-semibold bg-slate-100/90 dark:bg-white/5 text-[var(--foreground)] border border-[var(--color-border-val)] hover:bg-slate-200/80 dark:hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-sky-500/40 cursor-pointer appearance-none"
-              >
-                <option value="name-asc" className="bg-white dark:bg-[#0f172a]">Name (A–Z)</option>
-                <option value="newest" className="bg-white dark:bg-[#0f172a]">Newest</option>
-                <option value="size-desc" className="bg-white dark:bg-[#0f172a]">Largest Size</option>
-              </select>
+          {/* Segmented Category Filter Pills + Desktop Sort */}
+          <div className="flex items-center gap-2.5 w-full md:w-auto min-w-0">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-2xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)] flex-1 md:flex-initial min-w-0">
+              {[
+                { id: 'all', label: 'All', icon: <Home className="w-3.5 h-3.5" /> },
+                { id: 'folders', label: 'Folders', icon: <Folder className="w-3.5 h-3.5 text-amber-400" /> },
+                { id: 'starred', label: 'Starred', icon: <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400/40" /> },
+                { id: 'docs', label: 'Docs', icon: <FileText className="w-3.5 h-3.5 text-emerald-400" /> },
+                { id: 'images', label: 'Images', icon: <Image className="w-3.5 h-3.5 text-sky-400" /> },
+                { id: 'videos', label: 'Videos', icon: <Film className="w-3.5 h-3.5 text-purple-400" /> },
+              ].map(cat => (
+                <button key={cat.id} onClick={() => setActiveCategory(cat.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer
+                  ${activeCategory === cat.id
+                      ? 'bg-sky-600 !text-white shadow-sm shadow-sky-500/20'
+                      : 'text-[var(--color-muted-val)] hover:bg-slate-200/70 dark:hover:bg-white/10 hover:text-[var(--foreground)]'}`}>
+                  {cat.icon} <span>{cat.label}</span>
+                </button>
+              ))}
             </div>
+
+            <div className="hidden md:block h-6 w-px bg-[var(--color-border-val)] shrink-0" />
+
+            {/* Desktop Pinned Sort Dropdown */}
+            <button
+              type="button"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setSortMenuPos((prev) =>
+                  prev
+                    ? null
+                    : {
+                        top: rect.bottom + 8,
+                        right: Math.max(12, window.innerWidth - rect.right),
+                      }
+                );
+              }}
+              aria-label="Sort files"
+              aria-expanded={Boolean(sortMenuPos)}
+              className={`hidden md:inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-semibold border shrink-0 cursor-pointer transition-all ${
+                sortMenuPos
+                  ? 'bg-sky-500/15 text-sky-500 dark:text-sky-400 border-sky-500/40'
+                  : 'bg-slate-100/90 dark:bg-white/5 text-[var(--foreground)] border-[var(--color-border-val)] hover:bg-slate-200/80 dark:hover:bg-white/10'
+              }`}
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
+              <span>
+                {sortBy === 'name-asc' ? 'Name (A–Z)' : sortBy === 'newest' ? 'Newest' : 'Largest Size'}
+              </span>
+              <ChevronDown className={`w-3.5 h-3.5 text-[var(--color-muted-val)] transition-transform duration-150 ${sortMenuPos ? 'rotate-180' : ''}`} />
+            </button>
           </div>
         </div>
+
+        {/* Floating Sort Menu */}
+        <AnimatePresence>
+          {sortMenuPos && (
+            <>
+              <div
+                className="fixed inset-0 z-[110]"
+                onClick={() => setSortMenuPos(null)}
+                onPointerDown={() => setSortMenuPos(null)}
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: -6 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                onMouseLeave={() => setSortMenuPos(null)}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: 'fixed',
+                  top: sortMenuPos.top,
+                  right: sortMenuPos.right,
+                }}
+                className="z-[120] w-52 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl p-2 shadow-2xl space-y-1"
+              >
+                {[
+                  { id: 'name-asc' as const, label: 'Name (A–Z)', icon: ArrowUpDown, color: 'text-sky-400' },
+                  { id: 'newest' as const, label: 'Newest First', icon: Clock, color: 'text-purple-400' },
+                  { id: 'size-desc' as const, label: 'Largest Size', icon: HardDrive, color: 'text-emerald-400' },
+                ].map((opt) => {
+                  const Icon = opt.icon;
+                  const active = sortBy === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setSortBy(opt.id);
+                        setSortMenuPos(null);
+                      }}
+                      className={`flex items-center justify-between w-full px-3.5 py-2.5 text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                          : 'text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <Icon className={`w-4 h-4 ${opt.color} shrink-0`} />
+                        <span>{opt.label}</span>
+                      </span>
+                      {active && <Check className="w-4 h-4 text-sky-500 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
 
         <div className="glass-card rounded-3xl border border-[var(--glass-card-border)] overflow-hidden min-h-[260px] sm:min-h-[320px]">
           {loading ? (
@@ -1582,7 +1774,7 @@ export default function UserFilesPage() {
                   <div className="flex items-center justify-between px-4 py-3 gap-4">
                     <span className="text-[var(--color-muted-val)] font-medium">Storage</span>
                     <span className="font-semibold text-[var(--foreground)] text-right">
-                      {detailsFile.storageProvider === 'b2' ? 'Backblaze B2' : 'Google Drive'}
+                      Secret
                     </span>
                   </div>
                   <div className="flex items-center justify-between px-4 py-3 gap-4">

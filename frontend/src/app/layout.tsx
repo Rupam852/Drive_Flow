@@ -44,7 +44,7 @@ export default function RootLayout({
         <link rel="icon" href="/favicon.ico?v=4" sizes="any" />
         <link rel="shortcut icon" href="/icon.svg?v=4" />
         <link rel="apple-touch-icon" href="/icon.svg?v=4" />
-        <meta name="theme-color" content="#080711" />
+        <meta name="theme-color" content="#0e131f" />
         <script
           dangerouslySetInnerHTML={{
             __html: `

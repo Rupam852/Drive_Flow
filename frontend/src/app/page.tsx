@@ -8,7 +8,6 @@ import { isSessionExpired, clearExpiredSession } from '@/hooks/useInactivityTime
 
 export default function Home() {
   const router = useRouter();
-  const [isFading, setIsFading] = useState(false);
 
   useEffect(() => {
     const role = localStorage.getItem('role') as 'user' | 'admin' | null;
@@ -36,25 +35,22 @@ export default function Home() {
     // 2. Perform non-blocking background ping (silent warm-up)
     api.get('/auth/ping').catch(() => {});
 
-    // 3. Smooth 2500ms splash display so Cloud Sync animation plays cleanly before transition
+    // 3. Direct handoff to prefetched route without blank opacity-0 flash
     const timer = setTimeout(() => {
-      setIsFading(true);
-      setTimeout(() => {
-        router.replace(targetPath);
-      }, 250);
-    }, 2500);
+      router.replace(targetPath);
+    }, 2200);
 
     return () => clearTimeout(timer);
   }, [router]);
 
   return (
-    <div className={`min-h-screen w-full bg-[var(--background)] flex flex-col items-center justify-center relative overflow-hidden transition-opacity duration-300 ${isFading ? 'opacity-0' : 'opacity-100'}`}>
-      {/* Soft Ambient Background Orbs */}
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-purple-500/20 rounded-full blur-[110px] pointer-events-none" />
-      <div className="absolute bottom-1/3 right-1/3 w-60 h-60 bg-cyan-500/15 rounded-full blur-[90px] pointer-events-none" />
+    <div className="min-h-screen w-full bg-[var(--background)] flex flex-col items-center justify-center relative overflow-hidden">
+      {/* Lightweight Ambient Background Glow (zero heavy blur repaint) */}
+      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-purple-500/15 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-1/3 right-1/3 w-60 h-60 bg-cyan-500/12 rounded-full blur-3xl pointer-events-none" />
 
       {/* Center Glass Card Container */}
-      <div className="relative z-10 flex flex-col items-center gap-5 p-8 rounded-3xl soft-glass-card border border-white/10 shadow-2xl animate-fade-in max-w-xs w-full text-center">
+      <div className="relative z-10 flex flex-col items-center gap-5 p-8 rounded-3xl soft-glass-card border border-[var(--glass-card-border)] shadow-2xl max-w-xs w-full text-center">
         {/* Custom Watermark-Free Animated Cloud Sync */}
         <div className="relative w-32 h-28 flex items-center justify-center">
           {/* Pulsing Halo */}

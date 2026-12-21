@@ -1,15 +1,25 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Megaphone, CheckCircle, AlertCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Megaphone, CheckCircle, AlertCircle, ChevronDown, Check, Plus } from 'lucide-react';
 import SettingsView from '@/components/SettingsView';
 import api from '@/lib/api';
+
+const NOTICE_PRESETS = [
+  'Tap any file name or icon to preview before downloading.',
+  'New semester notes & lab assignments are updated here regularly.',
+  'Exam preparation materials and previous papers are now available.',
+  'Use the 3-dot menu on any file or folder to download, star, or view details.',
+];
 
 export default function AdminSettingsPage() {
   const [filesNoticeEnabled, setFilesNoticeEnabled] = useState(true);
   const [filesNoticeText, setFilesNoticeText] = useState('New semester notes & lab assignments are updated here regularly.');
   const [savingNotice, setSavingNotice] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
+  const noticeInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api.get('/files/storage-config')
@@ -68,10 +78,10 @@ export default function AdminSettingsPage() {
                 setFilesNoticeEnabled(next);
                 handleSaveNotice(next, filesNoticeText);
               }}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all shrink-0 self-start sm:self-auto ${
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all shrink-0 self-start sm:self-auto cursor-pointer ${
                 filesNoticeEnabled
-                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-                  : 'bg-white/5 text-[var(--color-muted-val)] border-[var(--color-border-val)]'
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                  : 'bg-slate-100/90 dark:bg-white/5 text-[var(--color-muted-val)] border-[var(--color-border-val)]'
               }`}
             >
               <span className={`w-2 h-2 rounded-full ${filesNoticeEnabled ? 'bg-emerald-400' : 'bg-gray-500'}`} />
@@ -79,8 +89,77 @@ export default function AdminSettingsPage() {
             </button>
           </div>
 
+          {/* Pre-written Notice Preset Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setPresetMenuOpen((o) => !o)}
+              className="w-full sm:w-auto inline-flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-[var(--color-border-val)] hover:bg-slate-200/80 dark:hover:bg-white/10 text-xs font-semibold text-[var(--foreground)] transition-colors cursor-pointer"
+            >
+              <span className="truncate">
+                {NOTICE_PRESETS.includes(filesNoticeText)
+                  ? `Preset: ${filesNoticeText}`
+                  : 'Choose a Quick Notice Preset or Write Custom...'}
+              </span>
+              <ChevronDown className={`w-4 h-4 text-[var(--color-muted-val)] shrink-0 transition-transform duration-150 ${presetMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            <AnimatePresence>
+              {presetMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setPresetMenuOpen(false)} />
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.96, y: 6 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96, y: 6 }}
+                    transition={{ duration: 0.14, ease: 'easeOut' }}
+                    className="absolute bottom-full mb-2 left-0 right-0 sm:right-auto sm:w-[440px] z-50 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl p-2 shadow-2xl space-y-1"
+                  >
+                    {NOTICE_PRESETS.map((preset) => {
+                      const active = filesNoticeText === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setFilesNoticeText(preset);
+                            setPresetMenuOpen(false);
+                          }}
+                          className={`flex items-center justify-between gap-3 w-full px-3.5 py-2.5 text-left text-xs font-medium rounded-xl transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 font-semibold'
+                              : 'text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10'
+                          }`}
+                        >
+                          <span className="leading-snug">{preset}</span>
+                          {active && <Check className="w-4 h-4 text-sky-500 shrink-0" />}
+                        </button>
+                      );
+                    })}
+
+                    <div className="my-1 border-t border-[var(--color-border-val)]" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilesNoticeText('');
+                        setPresetMenuOpen(false);
+                        setTimeout(() => noticeInputRef.current?.focus(), 40);
+                      }}
+                      className="flex items-center gap-2.5 w-full px-3.5 py-2.5 text-left text-xs font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 rounded-xl transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4 shrink-0" />
+                      <span>Write Custom Notice (Clear Input)</span>
+                    </button>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
+          </div>
+
           <div className="flex flex-col sm:flex-row gap-2.5">
             <input
+              ref={noticeInputRef}
               type="text"
               maxLength={200}
               value={filesNoticeText}

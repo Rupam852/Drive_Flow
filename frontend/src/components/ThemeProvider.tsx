@@ -41,7 +41,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     // Update meta theme-color for mobile status bar
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', resolved === 'dark' ? '#080711' : '#f8fafc');
+      metaThemeColor.setAttribute('content', resolved === 'dark' ? '#0e131f' : '#f3f5f9');
     }
   };
 

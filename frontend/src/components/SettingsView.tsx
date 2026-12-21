@@ -175,15 +175,15 @@ export default function SettingsView({ role }: SettingsViewProps) {
     {
       key: 'floatingDockEnabled',
       title: 'Mobile Floating Pill Dock',
-      description: 'Show a floating quick-navigation pill bar at the bottom of mobile screens.',
+      description: 'Floating quick-navigation bar at the bottom of mobile screens.',
       icon: Smartphone,
       accent: 'bg-cyan-500/15 text-cyan-500 dark:text-cyan-400 border-cyan-500/25',
       defaultLabel: 'Default: OFF',
     },
     {
       key: 'keepLoggedIn',
-      title: 'Stay Logged In (Disable Auto-Logout)',
-      description: 'Keep your website session active without automatic inactivity logout. You can turn this off anytime.',
+      title: 'Stay Logged In',
+      description: 'Keep website sessions active without automatic inactivity logout.',
       icon: ShieldCheck,
       accent: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
       defaultLabel: 'Default: OFF',
@@ -191,7 +191,7 @@ export default function SettingsView({ role }: SettingsViewProps) {
     {
       key: 'glassThemeEnabled',
       title: 'Liquid Glass Theme',
-      description: 'Enable 3D crystal glass cards, blur effects, and spotlight highlights. Turn off for a clean solid UI.',
+      description: '3D crystal glass cards and blur effects. Turn off for a solid UI.',
       icon: Sparkles,
       accent: 'bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/25',
       defaultLabel: 'Default: ON',
@@ -203,12 +203,12 @@ export default function SettingsView({ role }: SettingsViewProps) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+          <h2 className="text-2xl font-bold text-[var(--foreground)] tracking-tight flex items-center gap-2.5">
             <Settings className="w-6 h-6 text-purple-500" />
-            <span>App & Web Settings</span>
+            <span>Settings</span>
           </h2>
-          <p className="text-sm text-slate-500 dark:text-gray-400 mt-1">
-            Customize your DriveFlow experience. All toggles sync automatically between Website and Android App.
+          <p className="text-xs sm:text-sm text-[var(--color-muted-val)] mt-1">
+            Preferences sync automatically between Website and Android App.
           </p>
         </div>
 
@@ -242,29 +242,24 @@ export default function SettingsView({ role }: SettingsViewProps) {
         </motion.div>
       )}
 
-      {/* Toggle Cards */}
-      <div className="space-y-4">
-        {toggleItems.map(({ key, title, description, icon: Icon, accent, defaultLabel }) => {
+      {/* Minimal Grouped Preferences Card */}
+      <div className="glass-card rounded-3xl border border-[var(--glass-card-border)] divide-y divide-[var(--color-border-val)] overflow-hidden">
+        {toggleItems.map(({ key, title, description, icon: Icon, accent }) => {
           const enabled = prefs[key];
           const isSaving = savingKey === key;
 
           return (
             <div
               key={key}
-              className="glass-card liquid-spotlight p-5 sm:p-6 rounded-2xl flex items-center justify-between gap-4"
+              className="px-5 py-4 sm:px-6 sm:py-5 flex items-center justify-between gap-4 hover:bg-slate-100/50 dark:hover:bg-white/[0.02] transition-colors"
             >
-              <div className="flex items-start gap-4 min-w-0">
-                <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${accent}`}>
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${accent}`}>
                   <Icon className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">{title}</h3>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-white/10 text-slate-600 dark:text-gray-300">
-                      {defaultLabel}
-                    </span>
-                  </div>
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-gray-400 mt-1 leading-relaxed">
+                  <h3 className="text-sm sm:text-base font-semibold text-[var(--foreground)]">{title}</h3>
+                  <p className="text-xs text-[var(--color-muted-val)] mt-0.5 leading-snug">
                     {description}
                   </p>
                 </div>
@@ -277,14 +272,14 @@ export default function SettingsView({ role }: SettingsViewProps) {
                 aria-checked={enabled}
                 disabled={isSaving}
                 onClick={() => handleToggle(key)}
-                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 cursor-pointer ${
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 cursor-pointer ${
                   enabled
                     ? 'bg-purple-600'
                     : 'bg-slate-300 dark:bg-white/15'
                 } ${isSaving ? 'opacity-60' : ''}`}
               >
                 <span
-                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition-transform duration-200 ${
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
                     enabled ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />

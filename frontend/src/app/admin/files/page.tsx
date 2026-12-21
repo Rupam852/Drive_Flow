@@ -17,6 +17,7 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import CloudLogo from '@/components/CloudLogo';
+import MaterialPullRefresh from '@/components/MaterialPullRefresh';
 
 
 interface DriveFile {
@@ -2004,23 +2005,8 @@ function AdminFilesContent() {
 
   return (
     <>
-      <AnimatePresence>
-        {isPulling && (
-          <motion.div
-            initial={{ opacity: 0, y: -50 }}
-            animate={{ opacity: 1, y: pullDistance - 40 }}
-            exit={{ opacity: 0, y: -50 }}
-            transition={{ type: 'spring', damping: 15 }}
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] bg-purple-600/80 backdrop-blur-md border border-white/10 p-2.5 rounded-full shadow-2xl flex items-center justify-center text-white"
-          >
-            {isRefreshing ? (
-              <Loader2 className="w-5 h-5 animate-spin text-purple-200" />
-            ) : (
-              <ArrowDown className="w-5 h-5 text-purple-200 transition-transform duration-200" style={{ transform: `rotate(${Math.min(180, (pullDistance / 50) * 180)}deg)` }} />
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Google Material 3 Pull-to-Refresh Indicator */}
+      <MaterialPullRefresh pullDistance={pullDistance} isRefreshing={isRefreshing} isPulling={isPulling} />
 
       <motion.div
         className="space-y-4"
