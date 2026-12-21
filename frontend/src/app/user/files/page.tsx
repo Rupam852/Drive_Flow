@@ -873,7 +873,7 @@ export default function UserFilesPage() {
       >
         {/* Modern Bento Header + Breadcrumbs + View Switcher */}
         <section className="glass-card rounded-3xl p-4 sm:p-5 border border-[var(--glass-card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1.5">
+          <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex items-center gap-2.5">
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--foreground)]">My Files</h2>
               {!loading && (
@@ -884,7 +884,7 @@ export default function UserFilesPage() {
             </div>
             <div
               ref={breadcrumbRef}
-              className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[82vw] sm:max-w-lg scroll-smooth py-0.5"
+              className="flex items-center gap-1 overflow-x-auto sm:overflow-visible sm:flex-wrap no-scrollbar max-w-[82vw] sm:max-w-full scroll-smooth py-0.5"
             >
               {searchQuery ? (
                 <span className="text-xs sm:text-sm text-sky-400 font-medium flex items-center gap-1.5 whitespace-nowrap">
@@ -899,7 +899,7 @@ export default function UserFilesPage() {
                       <button
                         onClick={() => breadcrumbNav(i)}
                         title={p.name || 'Root'}
-                        className={`text-xs sm:text-sm transition-all rounded-xl px-2.5 py-1 flex items-center gap-1.5 max-w-[130px] sm:max-w-[190px]
+                        className={`text-xs sm:text-sm transition-all rounded-xl px-2.5 py-1 flex items-center gap-1.5 max-w-[130px] sm:max-w-[260px]
                         ${isLast
                             ? 'bg-sky-500/15 text-sky-400 font-semibold border border-sky-500/25'
                             : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-white/5'}`}
@@ -1054,13 +1054,12 @@ export default function UserFilesPage() {
                 <tbody>
                   {filteredFiles.map((file) => (
                     <tr key={file.id}
-                      onClick={() => handleItemClick(file)}
                       onPointerDown={(e) => handleItemPointerDown(file.id, e)}
                       onPointerMove={handleItemPointerMove}
                       onPointerUp={handleItemPointerUp}
                       onPointerCancel={handleItemPointerUp}
                       onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
-                      className={`border-b border-[var(--color-border-val)] last:border-b-0 hover:bg-white/5 transition-colors group cursor-pointer ${selected.has(file.id) ? 'bg-sky-500/10' : ''}`}>
+                      className={`border-b border-[var(--color-border-val)] last:border-b-0 hover:bg-white/5 transition-colors group ${selected.has(file.id) ? 'bg-sky-500/10' : ''}`}>
                       <td className="px-3 sm:px-6 py-3 sm:py-3.5 w-full">
                         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                           <button onClick={(e) => { e.stopPropagation(); toggleSelect(file.id); }}
@@ -1072,11 +1071,17 @@ export default function UserFilesPage() {
                               : <div className="w-4 h-4 border border-[var(--color-border-val)] rounded group-hover:border-sky-400/60 transition-colors" />
                             }
                           </button>
-                          <div className="no-long-press flex items-center gap-3 text-[var(--foreground)] group-hover:text-sky-400 transition-colors text-left flex-1 min-w-0">
-                            <div className="w-9 h-9 rounded-xl bg-white/5 border border-[var(--color-border-val)] flex items-center justify-center shrink-0">
-                              <FileIcon file={file} />
-                            </div>
-                            <span className="text-sm font-medium truncate flex-1 min-w-0" title={file.name}>{file.name}</span>
+                          <div className="flex-1 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => handleItemClick(file)}
+                              className="no-long-press inline-flex items-center gap-3 text-[var(--foreground)] hover:text-sky-400 transition-colors text-left w-fit max-w-full min-w-0 cursor-pointer py-0.5 pr-2 rounded-xl"
+                            >
+                              <div className="w-9 h-9 rounded-xl bg-white/5 border border-[var(--color-border-val)] flex items-center justify-center shrink-0">
+                                <FileIcon file={file} />
+                              </div>
+                              <span className="text-sm font-medium truncate min-w-0" title={file.name}>{file.name}</span>
+                            </button>
                           </div>
                         </div>
                       </td>
@@ -1205,7 +1210,7 @@ export default function UserFilesPage() {
                   bottom: openActionMenu.openUp ? window.innerHeight - openActionMenu.top : undefined,
                   right: openActionMenu.right,
                 }}
-                className="z-[120] w-44 glass-card border border-[var(--glass-card-border)] rounded-2xl p-1.5 shadow-2xl space-y-0.5"
+                className="z-[120] w-56 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl p-2 shadow-2xl space-y-1"
               >
                 <button
                   type="button"
@@ -1214,12 +1219,12 @@ export default function UserFilesPage() {
                     setOpenActionMenu(null);
                     handleItemClick(target);
                   }}
-                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
                 >
                   {isFolder(openActionMenu.file) ? (
-                    <Folder className="w-4 h-4 text-amber-400 shrink-0" />
+                    <Folder className="w-[18px] h-[18px] text-amber-400 shrink-0" />
                   ) : (
-                    <Eye className="w-4 h-4 text-purple-400 shrink-0" />
+                    <Eye className="w-[18px] h-[18px] text-purple-400 shrink-0" />
                   )}
                   <span>{isFolder(openActionMenu.file) ? 'Open Folder' : 'View File'}</span>
                 </button>
@@ -1231,9 +1236,9 @@ export default function UserFilesPage() {
                     setOpenActionMenu(null);
                     handleDownload(target);
                   }}
-                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
                 >
-                  <Download className="w-4 h-4 text-sky-400 shrink-0" />
+                  <Download className="w-[18px] h-[18px] text-sky-400 shrink-0" />
                   <span>Download</span>
                 </button>
               </motion.div>
@@ -1344,9 +1349,10 @@ export default function UserFilesPage() {
                       src={`${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`} />
                   ) : (previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) ? (
                     (() => {
-                      const directPdfUrl = `${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${previewVersion}`;
+                      const isB2OfficeDoc = previewFile.storageProvider === 'b2' && isConvertible(previewFile);
+                      const directPdfUrl = `${getApiBase()}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) && !isB2OfficeDoc ? '&format=pdf' : ''}&v=${previewVersion}`;
                       const isMobileOrNative = Capacitor.isNativePlatform() || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
-                      const iframeSrc = isMobileOrNative
+                      const iframeSrc = (isMobileOrNative || isB2OfficeDoc)
                         ? `https://docs.google.com/gview?url=${encodeURIComponent(directPdfUrl)}&embedded=true`
                         : directPdfUrl;
                       return (

@@ -2317,13 +2317,12 @@ function AdminFilesContent() {
                 <tbody>
                   {filteredFiles.map((file, i) => (
                     <motion.tr key={file.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.01 }}
-                      onClick={() => handleItemClick(file)}
                       onPointerDown={(e) => handleItemPointerDown(file.id, e)}
                       onPointerMove={handleItemPointerMove}
                       onPointerUp={handleItemPointerUp}
                       onPointerCancel={handleItemPointerUp}
                       onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
-                      className={`border-b border-white/5 hover:bg-white/5 transition-colors group cursor-pointer ${file.isHidden ? 'opacity-50 bg-amber-500/5 border-amber-500/10' : selected.has(file.id) ? 'bg-purple-500/10' : ''
+                      className={`border-b border-white/5 hover:bg-white/5 transition-colors group ${file.isHidden ? 'opacity-50 bg-amber-500/5 border-amber-500/10' : selected.has(file.id) ? 'bg-purple-500/10' : ''
                         }`}>
                       <td className="px-2 sm:px-4 py-3 text-center">
                         <button onClick={(e) => { e.stopPropagation(); toggleSelect(file.id); }}
@@ -2332,10 +2331,16 @@ function AdminFilesContent() {
                         </button>
                       </td>
                       <td className="px-2 sm:px-4 py-3 w-full">
-                        <div className="flex items-center gap-2 sm:gap-3 text-white group-hover:text-purple-300 transition-colors w-full text-left flex-1 min-w-0">
-                          <FileIcon file={file} />
-                          <span className="text-sm font-medium truncate flex-1 min-w-0" title={file.name}>{file.name}</span>
-                          {file.isHidden && <span title="Hidden from users"><EyeOff className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" /></span>}
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => handleItemClick(file)}
+                            className="inline-flex items-center gap-2 sm:gap-3 text-white hover:text-purple-300 transition-colors w-fit max-w-full text-left min-w-0 cursor-pointer py-0.5 pr-2 rounded-xl"
+                          >
+                            <FileIcon file={file} />
+                            <span className="text-sm font-medium truncate min-w-0" title={file.name}>{file.name}</span>
+                            {file.isHidden && <span title="Hidden from users"><EyeOff className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" /></span>}
+                          </button>
                         </div>
                       </td>
                       <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm whitespace-nowrap">{fmt(file.size, isFolder(file))}</td>
@@ -2484,7 +2489,7 @@ function AdminFilesContent() {
                   bottom: openActionMenu.openUp ? window.innerHeight - openActionMenu.top : undefined,
                   right: openActionMenu.right,
                 }}
-                className="z-[120] w-48 glass-card border border-[var(--glass-card-border)] rounded-2xl p-1.5 shadow-2xl space-y-0.5"
+                className="z-[120] w-56 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl p-2 shadow-2xl space-y-1"
               >
                 <button
                   type="button"
@@ -2493,9 +2498,9 @@ function AdminFilesContent() {
                     setOpenActionMenu(null);
                     handleDownload(target);
                   }}
-                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
                 >
-                  <Download className="w-4 h-4 text-sky-400 shrink-0" />
+                  <Download className="w-[18px] h-[18px] text-sky-400 shrink-0" />
                   <span>Download</span>
                 </button>
 
@@ -2507,9 +2512,9 @@ function AdminFilesContent() {
                     setRenaming(target);
                     setNewName(target.name);
                   }}
-                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
                 >
-                  <Pencil className="w-4 h-4 text-purple-400 shrink-0" />
+                  <Pencil className="w-[18px] h-[18px] text-purple-400 shrink-0" />
                   <span>Rename</span>
                 </button>
 
@@ -2521,9 +2526,9 @@ function AdminFilesContent() {
                     setMovingIds([target.id]);
                     setShowMoveModal(true);
                   }}
-                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
                 >
-                  <Move className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <Move className="w-[18px] h-[18px] text-indigo-400 shrink-0" />
                   <span>Move</span>
                 </button>
 
@@ -2534,12 +2539,12 @@ function AdminFilesContent() {
                     setOpenActionMenu(null);
                     handleToggleHide(target);
                   }}
-                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-amber-400 hover:bg-amber-500/10 rounded-xl transition-colors"
+                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-amber-500 dark:text-amber-400 hover:bg-amber-500/10 rounded-xl transition-colors"
                 >
                   {openActionMenu.file.isHidden ? (
-                    <EyeOff className="w-4 h-4 shrink-0" />
+                    <EyeOff className="w-[18px] h-[18px] shrink-0" />
                   ) : (
-                    <Eye className="w-4 h-4 shrink-0" />
+                    <Eye className="w-[18px] h-[18px] shrink-0" />
                   )}
                   <span>{openActionMenu.file.isHidden ? 'Unhide (Show)' : 'Hide from Users'}</span>
                 </button>
@@ -2554,9 +2559,9 @@ function AdminFilesContent() {
                     setOpenActionMenu(null);
                     handleDelete([target.id]);
                   }}
-                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/15 rounded-xl transition-colors disabled:opacity-50"
+                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-red-500 dark:text-red-400 hover:bg-red-500/15 rounded-xl transition-colors disabled:opacity-50"
                 >
-                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <Trash2 className="w-[18px] h-[18px] shrink-0" />
                   <span>Delete</span>
                 </button>
               </motion.div>
@@ -2742,9 +2747,10 @@ function AdminFilesContent() {
                       src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`} />
                   ) : (previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) ? (
                     (() => {
-                      const directPdfUrl = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) ? '&format=pdf' : ''}&v=${previewVersion}`;
+                      const isB2OfficeDoc = previewFile.storageProvider === 'b2' && isConvertible(previewFile);
+                      const directPdfUrl = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true${isConvertible(previewFile) && !isB2OfficeDoc ? '&format=pdf' : ''}&v=${previewVersion}`;
                       const isMobileOrNative = !!(window as any).Capacitor?.isNativePlatform?.() || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
-                      const iframeSrc = isMobileOrNative
+                      const iframeSrc = (isMobileOrNative || isB2OfficeDoc)
                         ? `https://docs.google.com/gview?url=${encodeURIComponent(directPdfUrl)}&embedded=true`
                         : directPdfUrl;
                       return (
