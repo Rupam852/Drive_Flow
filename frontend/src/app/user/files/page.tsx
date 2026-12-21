@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid, Megaphone, RefreshCw } from 'lucide-react';
+import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid, Megaphone, RefreshCw, Share2 } from 'lucide-react';
+import { canShareFilesOnDevice, shareDownloadedBlob } from '@/lib/shareFile';
 import api, { getApiUrl } from '@/lib/api';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -163,6 +164,11 @@ export default function UserFilesPage() {
   const [filesNotice, setFilesNotice] = useState<{ enabled: boolean; text: string } | null>(null);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [openActionMenu, setOpenActionMenu] = useState<{ file: DriveFile; top: number; right: number; openUp: boolean } | null>(null);
+  const [canShareMobile, setCanShareMobile] = useState(false);
+
+  useEffect(() => {
+    setCanShareMobile(canShareFilesOnDevice());
+  }, []);
 
   const [manualRefreshing, setManualRefreshing] = useState(false);
 
@@ -191,7 +197,7 @@ export default function UserFilesPage() {
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; msg: string; type: 'success' | 'error' }[]>([]);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
-  const [fakeProgress, setFakeProgress] = useState(0);
+  const [downloadedBytes, setDownloadedBytes] = useState<number>(0);
   const [zipNameModal, setZipNameModal] = useState(false);
   const [zipName, setZipName] = useState('');
   const zipNameRef = useRef<HTMLInputElement>(null);
@@ -215,20 +221,9 @@ export default function UserFilesPage() {
     await fetchStats(true);
   });
 
-  // Animate fake counter 1→95 during indeterminate download phase
   useEffect(() => {
-    if (downloadProgress === -1) {
-      setFakeProgress(1);
-      const interval = setInterval(() => {
-        setFakeProgress(prev => {
-          if (prev >= 95) { clearInterval(interval); return 95; }
-          const step = prev < 35 ? 4 : prev < 70 ? 2 : prev < 85 ? 1 : 0.4;
-          return Math.min(95, prev + step);
-        });
-      }, 150);
-      return () => clearInterval(interval);
-    } else {
-      setFakeProgress(0);
+    if (downloadProgress === null) {
+      setDownloadedBytes(0);
     }
   }, [downloadProgress]);
 
@@ -509,6 +504,7 @@ export default function UserFilesPage() {
     }
 
     // Open Preparing popup immediately (0ms) before token request
+    setDownloadedBytes(0);
     setDownloadProgress(-1);
 
     // Get a temporary download token
@@ -535,7 +531,10 @@ export default function UserFilesPage() {
           params: { format },
           responseType: 'blob',
           onDownloadProgress: (pe) => {
-            if (pe.total) setDownloadProgress(Math.round((pe.loaded * 100) / pe.total));
+            setDownloadedBytes(pe.loaded || 0);
+            if (pe.total && pe.total > 0) {
+              setDownloadProgress(Math.min(99, Math.round((pe.loaded * 100) / pe.total)));
+            }
           }
         });
 
@@ -600,8 +599,12 @@ export default function UserFilesPage() {
         const response = await api.get(`/files/bulk-download?fileIds=${file.id}`, {
           responseType: 'blob',
           onDownloadProgress: (pe) => {
-            if (pe.total) setDownloadProgress(Math.round((pe.loaded * 100) / pe.total));
-            else setDownloadProgress(-1);
+            setDownloadedBytes(pe.loaded || 0);
+            if (pe.total && pe.total > 0) {
+              setDownloadProgress(Math.min(99, Math.round((pe.loaded * 100) / pe.total)));
+            } else {
+              setDownloadProgress(-1);
+            }
           }
         });
 
@@ -713,6 +716,28 @@ export default function UserFilesPage() {
       }
     }
     setShowDownloadModal(false);
+  };
+
+  const handleShareFile = async (file: DriveFile) => {
+    if (isFolder(file)) return;
+    setDownloadedBytes(0);
+    setDownloadProgress(-1);
+    try {
+      const response = await api.get(`/files/${file.id}/download`, {
+        responseType: 'blob',
+        onDownloadProgress: (pe) => {
+          setDownloadedBytes(pe.loaded || 0);
+          if (pe.total && pe.total > 0) {
+            setDownloadProgress(Math.min(99, Math.round((pe.loaded * 100) / pe.total)));
+          }
+        },
+      });
+      await finishDownloadModal();
+      await shareDownloadedBlob(response.data, file.name, response.data?.type || file.mimeType);
+    } catch (e) {
+      setDownloadProgress(null);
+      addToast('Failed to share file', 'error');
+    }
   };
 
   const handleBulkDownload = () => {
@@ -975,8 +1000,8 @@ export default function UserFilesPage() {
                         title={p.name || 'Root'}
                         className={`text-xs sm:text-sm transition-all rounded-xl px-2.5 py-1 flex items-center gap-1.5 max-w-[130px] sm:max-w-[260px]
                         ${isLast
-                            ? 'bg-sky-500/15 text-sky-400 font-semibold border border-sky-500/25'
-                            : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-white/5'}`}
+                            ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 font-semibold border border-sky-500/30'
+                            : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/70 dark:hover:bg-white/5'}`}
                       >
                         {i === 0 ? <Home className="w-3.5 h-3.5 shrink-0" /> : null}
                         <span className="truncate">{i === 0 ? (p.name || 'Root') : p.name}</span>
@@ -995,11 +1020,11 @@ export default function UserFilesPage() {
               disabled={manualRefreshing}
               aria-label="Refresh files"
               title="Refresh current folder"
-              className="p-2.5 rounded-2xl bg-white/5 border border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"
+              className="p-2.5 rounded-2xl bg-slate-100/90 dark:bg-white/5 border border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/80 dark:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw className={`w-4 h-4 ${manualRefreshing ? 'animate-spin text-sky-400' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${manualRefreshing ? 'animate-spin text-sky-500 dark:text-sky-400' : ''}`} />
             </button>
-            <div className="flex bg-white/5 p-1 rounded-2xl border border-[var(--color-border-val)]" role="group" aria-label="View mode">
+            <div className="flex bg-slate-100/90 dark:bg-white/5 p-1 rounded-2xl border border-[var(--color-border-val)]" role="group" aria-label="View mode">
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
@@ -1037,7 +1062,7 @@ export default function UserFilesPage() {
               type="button"
               onClick={() => setNoticeDismissed(true)}
               aria-label="Dismiss notice"
-              className="p-1.5 rounded-lg text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-white/10 transition-colors shrink-0"
+              className="p-1.5 rounded-lg text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -1078,22 +1103,22 @@ export default function UserFilesPage() {
               { id: 'videos', label: 'Videos', icon: <Film className="w-3.5 h-3.5 text-purple-400" /> },
             ].map(cat => (
               <button key={cat.id} onClick={() => setActiveCategory(cat.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold transition-all border shrink-0
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold transition-all border shrink-0 cursor-pointer
                 ${activeCategory === cat.id
                     ? 'bg-sky-600 !text-white border-sky-500 shadow-sm shadow-sky-500/20'
-                    : 'bg-white/5 text-[var(--color-muted-val)] border-[var(--color-border-val)] hover:bg-white/10 hover:text-[var(--foreground)]'}`}>
+                    : 'bg-slate-100/90 dark:bg-white/5 text-[var(--color-muted-val)] border-[var(--color-border-val)] hover:bg-slate-200/80 dark:hover:bg-white/10 hover:text-[var(--foreground)]'}`}>
                 {cat.icon} <span>{cat.label}</span>
               </button>
             ))}
           </div>
         </div>
 
-        <div className="glass-card rounded-3xl border border-[var(--glass-card-border)] overflow-hidden min-h-[400px]">
+        <div className="glass-card rounded-3xl border border-[var(--glass-card-border)] overflow-hidden min-h-[260px] sm:min-h-[320px]">
           {loading ? (
             viewMode === 'grid' ? (
-              <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 min-h-[400px]">
-                {Array.from({ length: 10 }).map((_, idx) => (
-                  <div key={idx} className="p-4 rounded-3xl border border-[var(--color-border-val)] bg-white/[0.03] flex flex-col items-center gap-3">
+              <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-4 min-h-[260px] sm:min-h-[320px] max-h-[calc(100dvh-340px)] sm:max-h-[calc(100dvh-290px)] overflow-hidden">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div key={idx} className="p-4 rounded-3xl border border-[var(--color-border-val)] bg-slate-100/70 dark:bg-white/[0.03] flex flex-col items-center gap-3 h-fit">
                     <div className="w-12 h-12 rounded-2xl glass-shimmer" />
                     <div className="h-3 w-3/4 rounded-md glass-shimmer" />
                     <div className="h-2.5 w-1/2 rounded-md glass-shimmer" />
@@ -1101,16 +1126,39 @@ export default function UserFilesPage() {
                 ))}
               </div>
             ) : (
-              <div className="p-4 space-y-2.5 min-h-[400px]">
-                {Array.from({ length: 8 }).map((_, idx) => (
-                  <div key={idx} className="flex items-center justify-between p-3 rounded-2xl border border-[var(--color-border-val)] bg-white/[0.02]">
-                    <div className="flex items-center gap-3 flex-1">
-                      <div className="w-9 h-9 rounded-xl glass-shimmer shrink-0" />
-                      <div className="h-3.5 w-44 sm:w-64 rounded-md glass-shimmer" />
-                    </div>
-                    <div className="h-3 w-14 rounded-md glass-shimmer" />
-                  </div>
-                ))}
+              <div className="min-h-[260px] sm:min-h-[320px] max-h-[calc(100dvh-340px)] sm:max-h-[calc(100dvh-290px)] overflow-hidden">
+                <table className="w-full md:table-fixed text-left">
+                  <thead>
+                    <tr className="border-b border-[var(--color-border-val)] text-[var(--color-muted-val)] text-[11px] uppercase tracking-wider">
+                      <th className="px-3 sm:px-6 py-3.5 font-semibold w-full md:w-[54%] lg:w-[56%]">Name</th>
+                      <th className="px-4 sm:px-6 py-3.5 font-semibold whitespace-nowrap md:w-[16%]">Size</th>
+                      <th className="px-4 sm:px-6 py-3.5 font-semibold hidden md:table-cell md:w-[18%]">Modified</th>
+                      <th className="px-4 sm:px-6 py-3.5 font-semibold text-right w-16 sm:w-24 md:w-[10%]">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Array.from({ length: 5 }).map((_, idx) => (
+                      <tr key={idx} className="border-b border-[var(--color-border-val)] last:border-b-0">
+                        <td className="px-3 sm:px-6 py-3.5 w-full md:w-[54%] lg:w-[56%]">
+                          <div className="flex items-center gap-3">
+                            <div className="w-4 h-4 rounded glass-shimmer shrink-0" />
+                            <div className="w-9 h-9 rounded-xl glass-shimmer shrink-0" />
+                            <div className="h-3.5 w-36 sm:w-56 rounded-md glass-shimmer" />
+                          </div>
+                        </td>
+                        <td className="px-4 sm:px-6 py-3.5 md:w-[16%]">
+                          <div className="h-3 w-12 rounded-md glass-shimmer" />
+                        </td>
+                        <td className="px-4 sm:px-6 py-3.5 hidden md:table-cell md:w-[18%]">
+                          <div className="h-3 w-16 rounded-md glass-shimmer" />
+                        </td>
+                        <td className="px-4 sm:px-6 py-3.5 text-right w-16 sm:w-24 md:w-[10%]">
+                          <div className="h-5 w-5 rounded-lg glass-shimmer ml-auto" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )
           ) : filteredFiles.length === 0 ? (
@@ -1127,12 +1175,13 @@ export default function UserFilesPage() {
             </div>
           ) : viewMode === 'list' ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
+              <table className="w-full md:table-fixed text-left">
                 <thead>
                   <tr className="border-b border-[var(--color-border-val)] text-[var(--color-muted-val)] text-[11px] uppercase tracking-wider">
-                    <th className="px-3 sm:px-6 py-3.5 font-semibold w-full">Name</th>
-                    <th className="px-4 sm:px-6 py-3.5 font-semibold">Size</th>
-                    <th className="px-4 sm:px-6 py-3.5 font-semibold text-right">Action</th>
+                    <th className="px-3 sm:px-6 py-3.5 font-semibold w-full md:w-[54%] lg:w-[56%]">Name</th>
+                    <th className="px-4 sm:px-6 py-3.5 font-semibold whitespace-nowrap md:w-[16%]">Size</th>
+                    <th className="px-4 sm:px-6 py-3.5 font-semibold hidden md:table-cell md:w-[18%]">Modified</th>
+                    <th className="px-4 sm:px-6 py-3.5 font-semibold text-right w-16 sm:w-24 md:w-[10%]">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1143,8 +1192,8 @@ export default function UserFilesPage() {
                       onPointerUp={handleItemPointerUp}
                       onPointerCancel={handleItemPointerUp}
                       onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
-                      className={`border-b border-[var(--color-border-val)] last:border-b-0 hover:bg-white/5 transition-colors group ${selected.has(file.id) ? 'bg-sky-500/10' : ''}`}>
-                      <td className="px-3 sm:px-6 py-3 sm:py-3.5 w-full">
+                      className={`border-b border-[var(--color-border-val)] last:border-b-0 hover:bg-slate-100/70 dark:hover:bg-white/5 transition-colors group ${selected.has(file.id) ? 'bg-sky-500/10' : ''}`}>
+                      <td className="px-3 sm:px-6 py-3 sm:py-3.5 w-full md:w-[54%] lg:w-[56%]">
                         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                           <button onClick={(e) => { e.stopPropagation(); toggleSelect(file.id); }}
                             onPointerDown={(e) => e.stopPropagation()}
@@ -1161,7 +1210,7 @@ export default function UserFilesPage() {
                               onClick={() => handleItemClick(file)}
                               className="no-long-press inline-flex items-center gap-3 text-[var(--foreground)] hover:text-sky-400 transition-colors text-left w-fit max-w-full min-w-0 cursor-pointer py-0.5 pr-2 rounded-xl"
                             >
-                              <div className="w-9 h-9 rounded-xl bg-white/5 border border-[var(--color-border-val)] flex items-center justify-center shrink-0">
+                              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/5 border border-[var(--color-border-val)] flex items-center justify-center shrink-0">
                                 <FileIcon file={file} />
                               </div>
                               <span className="text-sm font-medium truncate min-w-0" title={file.name}>{file.name}</span>
@@ -1169,8 +1218,11 @@ export default function UserFilesPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 sm:px-6 py-3 text-[var(--color-muted-val)] text-xs sm:text-sm font-medium whitespace-nowrap tabular-nums">{fmt(file.size, isFolder(file))}</td>
-                      <td className="px-4 sm:px-6 py-3 text-right">
+                      <td className="px-4 sm:px-6 py-3 text-[var(--color-muted-val)] text-xs sm:text-sm font-medium whitespace-nowrap tabular-nums md:w-[16%]">{fmt(file.size, isFolder(file))}</td>
+                      <td className="px-4 sm:px-6 py-3 text-[var(--color-muted-val)] text-xs sm:text-sm hidden md:table-cell whitespace-nowrap tabular-nums md:w-[18%]">
+                        {file.modifiedTime ? new Date(file.modifiedTime).toLocaleDateString() : '—'}
+                      </td>
+                      <td className="px-4 sm:px-6 py-3 text-right w-16 sm:w-24 md:w-[10%]">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1191,10 +1243,10 @@ export default function UserFilesPage() {
                           onPointerDown={(e) => e.stopPropagation()}
                           aria-label={`Actions for ${file.name}`}
                           aria-expanded={openActionMenu?.file.id === file.id}
-                          className={`p-2 rounded-xl transition-colors inline-flex items-center justify-center ${
+                          className={`p-2 rounded-xl transition-colors inline-flex items-center justify-center cursor-pointer ${
                             openActionMenu?.file.id === file.id
-                              ? 'bg-sky-500/20 text-sky-400'
-                              : 'hover:bg-white/10 text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+                              ? 'bg-sky-500/20 text-sky-500 dark:text-sky-400'
+                              : 'hover:bg-slate-200/80 dark:hover:bg-white/10 text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
                           }`}
                         >
                           <MoreVertical className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1242,7 +1294,7 @@ export default function UserFilesPage() {
                   className={`no-long-press relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer group flex flex-col items-center gap-3 liquid-spotlight hover:-translate-y-0.5
                   ${selected.has(file.id)
                       ? 'bg-sky-500/10 border-sky-500/40 shadow-sm'
-                      : 'bg-white/[0.03] border-[var(--color-border-val)] hover:bg-white/[0.07]'}`}>
+                      : 'bg-slate-100/70 dark:bg-white/[0.03] border-[var(--color-border-val)] hover:bg-slate-200/60 dark:hover:bg-white/[0.07]'}`}>
 
                   {/* Selection Checkbox */}
                   <div className={`absolute top-2.5 left-2.5 z-10 transition-all duration-150 
@@ -1325,6 +1377,21 @@ export default function UserFilesPage() {
                   <Download className="w-[18px] h-[18px] text-sky-400 shrink-0" />
                   <span>Download</span>
                 </button>
+
+                {canShareMobile && !isFolder(openActionMenu.file) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = openActionMenu.file;
+                      setOpenActionMenu(null);
+                      handleShareFile(target);
+                    }}
+                    className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+                  >
+                    <Share2 className="w-[18px] h-[18px] text-emerald-400 shrink-0" />
+                    <span>Share</span>
+                  </button>
+                )}
               </motion.div>
             </>
           )}
@@ -1601,69 +1668,99 @@ export default function UserFilesPage() {
 
                 {/* Circular Progress */}
                 <div className="relative w-24 h-24 mx-auto mb-6 mt-2">
-                  <svg viewBox="0 0 96 96" className="w-full h-full -rotate-90">
-                    <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
-                    <motion.circle
-                      cx="48" cy="48" r="40"
-                      fill="none"
-                      stroke="url(#dlGradUser)"
-                      strokeWidth="8"
-                      strokeLinecap="round"
-                      strokeDasharray={251}
-                      animate={{
-                        strokeDashoffset: 251 - (251 * (downloadProgress === -1 ? Math.round(fakeProgress) : downloadProgress)) / 100
-                      }}
-                      transition={{ duration: 0.3, ease: "easeOut" }}
-                      style={{ originX: '50%', originY: '50%' }}
-                    />
-                    <defs>
-                      <linearGradient id="dlGradUser" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#06b6d4" />
-                        <stop offset="100%" stopColor="#3b82f6" />
-                      </linearGradient>
-                    </defs>
-                  </svg>
+                  {downloadProgress === -1 ? (
+                    <svg viewBox="0 0 96 96" className="w-full h-full animate-spin" style={{ animationDuration: '1.4s' }}>
+                      <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(148,163,184,0.18)" strokeWidth="8" />
+                      <circle
+                        cx="48" cy="48" r="40"
+                        fill="none"
+                        stroke="url(#dlGradUser)"
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                        strokeDasharray="90 161"
+                      />
+                      <defs>
+                        <linearGradient id="dlGradUser" x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stopColor="#06b6d4" />
+                          <stop offset="100%" stopColor="#3b82f6" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 96 96" className="w-full h-full -rotate-90">
+                      <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(148,163,184,0.18)" strokeWidth="8" />
+                      <motion.circle
+                        cx="48" cy="48" r="40"
+                        fill="none"
+                        stroke="url(#dlGradUser)"
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                        strokeDasharray={251}
+                        animate={{
+                          strokeDashoffset: 251 - (251 * downloadProgress) / 100
+                        }}
+                        transition={{ duration: 0.25, ease: "easeOut" }}
+                        style={{ originX: '50%', originY: '50%' }}
+                      />
+                      <defs>
+                        <linearGradient id="dlGradUser" x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stopColor="#06b6d4" />
+                          <stop offset="100%" stopColor="#3b82f6" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                  )}
                   <div className="absolute inset-0 flex items-center justify-center">
                     <motion.span
-                      key={downloadProgress === -1 ? 'fake' : 'real'}
-                      initial={{ scale: 0.8, opacity: 0 }}
+                      key={downloadProgress === -1 ? (downloadedBytes > 0 ? 'bytes' : 'prep') : 'real'}
+                      initial={{ scale: 0.9, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
-                      className="text-xl font-bold text-white tabular-nums"
+                      className="text-sm sm:text-base font-bold text-[var(--foreground)] tabular-nums px-1 text-center"
                     >
                       {downloadProgress === -1
-                        ? `${Math.round(fakeProgress)}%`
+                        ? (downloadedBytes > 0 ? fmt(String(downloadedBytes)) : <ArrowDown className="w-6 h-6 text-sky-500 animate-bounce" />)
                         : `${downloadProgress}%`
                       }
                     </motion.span>
                   </div>
                 </div>
 
-                <h3 className="text-lg font-bold text-white mb-1">
+                <h3 className="text-lg font-bold text-[var(--foreground)] mb-1">
                   {downloadProgress === -1
-                    ? (fakeProgress < 35 ? 'Preparing...' : `Downloading ${Math.round(fakeProgress)}%`)
+                    ? (downloadedBytes > 0 ? 'Downloading...' : 'Preparing...')
                     : downloadProgress === 100
                       ? '100% Complete!'
                       : `Downloading ${downloadProgress}%`}
                 </h3>
-                <p className="text-xs text-gray-400 leading-relaxed">
+                <p className="text-xs text-[var(--color-muted-val)] leading-relaxed">
                   {downloadProgress === -1
-                    ? (fakeProgress < 35 ? 'Zipping & preparing your files, please wait' : 'Transferring file data...')
+                    ? (downloadedBytes > 0
+                        ? `${fmt(String(downloadedBytes))} received • Transferring ZIP data...`
+                        : 'Zipping & preparing your files on cloud, please wait...')
                     : downloadProgress === 100
                       ? 'File downloaded successfully'
-                      : 'Downloading your files...'}
+                      : `${downloadedBytes > 0 ? `${fmt(String(downloadedBytes))} transferred` : 'Downloading your files...'}`}
                 </p>
 
                 {/* Progress bar */}
-                <div className="mt-6 h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                  <motion.div
-                    className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full"
-                    animate={{ width: `${downloadProgress === -1 ? Math.round(fakeProgress) : downloadProgress}%` }}
-                    transition={{ duration: 0.3, ease: "easeOut" }}
-                  />
+                <div className="mt-6 h-1.5 w-full bg-slate-200/80 dark:bg-white/10 rounded-full overflow-hidden">
+                  {downloadProgress === -1 ? (
+                    <motion.div
+                      className="h-full w-1/3 bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full"
+                      animate={{ x: ['-100%', '300%'] }}
+                      transition={{ duration: 1.25, repeat: Infinity, ease: 'easeInOut' }}
+                    />
+                  ) : (
+                    <motion.div
+                      className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full"
+                      animate={{ width: `${downloadProgress}%` }}
+                      transition={{ duration: 0.25, ease: "easeOut" }}
+                    />
+                  )}
                 </div>
 
                 {/* Reassurance Note */}
-                <p className="mt-5 text-[11px] text-gray-400/80 bg-white/5 py-2 px-3 rounded-xl border border-white/5 leading-snug">
+                <p className="mt-5 text-[11px] text-[var(--color-muted-val)] bg-slate-100/80 dark:bg-white/5 py-2 px-3 rounded-xl border border-[var(--color-border-val)] leading-snug">
                   ⚡ Large ZIPs take a moment to compress on cloud. Please keep app open.
                 </p>
 

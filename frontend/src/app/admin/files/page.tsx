@@ -7,8 +7,9 @@ import {
   Trash2, Move, X, ChevronRight, Home, Image, FileText, Film,
   MoreVertical, Check, Users, Clock, Square, CheckSquare, Search, ExternalLink,
   Music, Archive, FileSpreadsheet, Monitor, Package, Smartphone, Minus, Maximize2, Loader2, Plus, RefreshCw,
-  CheckCircle, AlertCircle, AlertTriangle, Info, Eye, EyeOff, ArrowDown, HardDrive, Cloud
+  CheckCircle, AlertCircle, AlertTriangle, Info, Eye, EyeOff, ArrowDown, HardDrive, Cloud, Share2
 } from 'lucide-react';
+import { canShareFilesOnDevice, shareDownloadedBlob } from '@/lib/shareFile';
 import { useRouter, useSearchParams } from 'next/navigation';
 import api, { getApiUrl } from '@/lib/api';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
@@ -219,7 +220,12 @@ function AdminFilesContent() {
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
-  const [fakeProgress, setFakeProgress] = useState(0);
+  const [downloadedBytes, setDownloadedBytes] = useState<number>(0);
+  const [canShareMobile, setCanShareMobile] = useState(false);
+
+  useEffect(() => {
+    setCanShareMobile(canShareFilesOnDevice());
+  }, []);
 
   const { pullDistance, isRefreshing, isPulling } = usePullToRefresh(async () => {
     folderCacheRef.current.delete(currentFolder.id);
@@ -232,20 +238,9 @@ function AdminFilesContent() {
     await fetchStats();
   });
 
-  // Animate a fake counter 1→95 during indeterminate download phase
   useEffect(() => {
-    if (downloadProgress === -1) {
-      setFakeProgress(1);
-      const interval = setInterval(() => {
-        setFakeProgress(prev => {
-          if (prev >= 95) { clearInterval(interval); return 95; }
-          const step = prev < 35 ? 4 : prev < 70 ? 2 : prev < 85 ? 1 : 0.4;
-          return Math.min(95, prev + step);
-        });
-      }, 150);
-      return () => clearInterval(interval);
-    } else {
-      setFakeProgress(0);
+    if (downloadProgress === null) {
+      setDownloadedBytes(0);
     }
   }, [downloadProgress]);
 
@@ -265,6 +260,28 @@ function AdminFilesContent() {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
     return `${m > 0 ? m + 'm ' : ''}${s < 10 ? '0' : ''}${s}s`;
+  };
+
+  const handleShareFile = async (file: DriveFile) => {
+    if (isFolder(file)) return;
+    setDownloadedBytes(0);
+    setDownloadProgress(-1);
+    try {
+      const response = await api.get(`/files/${file.id}/download`, {
+        responseType: 'blob',
+        onDownloadProgress: (pe) => {
+          setDownloadedBytes(pe.loaded || 0);
+          if (pe.total && pe.total > 0) {
+            setDownloadProgress(Math.min(99, Math.round((pe.loaded * 100) / pe.total)));
+          }
+        },
+      });
+      await finishDownloadModal();
+      await shareDownloadedBlob(response.data, file.name, response.data?.type || file.mimeType);
+    } catch (e) {
+      setDownloadProgress(null);
+      addToast('Failed to share file', 'error');
+    }
   };
 
   const finishDownloadModal = async () => {
@@ -1663,8 +1680,12 @@ function AdminFilesContent() {
       const response = await api.get(`/files/bulk-download?fileIds=${ids}`, {
         responseType: 'blob',
         onDownloadProgress: (pe) => {
-          if (pe.total) setDownloadProgress(Math.round((pe.loaded * 100) / pe.total));
-          else setDownloadProgress(-1);
+          setDownloadedBytes(pe.loaded || 0);
+          if (pe.total && pe.total > 0) {
+            setDownloadProgress(Math.min(99, Math.round((pe.loaded * 100) / pe.total)));
+          } else {
+            setDownloadProgress(-1);
+          }
         }
       });
 
@@ -1763,7 +1784,10 @@ function AdminFilesContent() {
           params: { format },
           responseType: 'blob',
           onDownloadProgress: (pe) => {
-            if (pe.total) setDownloadProgress(Math.round((pe.loaded * 100) / pe.total));
+            setDownloadedBytes(pe.loaded || 0);
+            if (pe.total && pe.total > 0) {
+              setDownloadProgress(Math.min(99, Math.round((pe.loaded * 100) / pe.total)));
+            }
           }
         });
 
@@ -1828,8 +1852,12 @@ function AdminFilesContent() {
         const response = await api.get(`/files/bulk-download?fileIds=${file.id}`, {
           responseType: 'blob',
           onDownloadProgress: (pe) => {
-            if (pe.total) setDownloadProgress(Math.round((pe.loaded * 100) / pe.total));
-            else setDownloadProgress(-1);
+            setDownloadedBytes(pe.loaded || 0);
+            if (pe.total && pe.total > 0) {
+              setDownloadProgress(Math.min(99, Math.round((pe.loaded * 100) / pe.total)));
+            } else {
+              setDownloadProgress(-1);
+            }
           }
         });
 
@@ -1889,7 +1917,10 @@ function AdminFilesContent() {
       const response = await api.get(`/files/${file.id}/download`, {
         responseType: 'blob',
         onDownloadProgress: (pe) => {
-          if (pe.total) setDownloadProgress(Math.round((pe.loaded * 100) / pe.total));
+          setDownloadedBytes(pe.loaded || 0);
+          if (pe.total && pe.total > 0) {
+            setDownloadProgress(Math.min(99, Math.round((pe.loaded * 100) / pe.total)));
+          }
         }
       });
 
@@ -2262,16 +2293,16 @@ function AdminFilesContent() {
         </div>
 
         {/* File List */}
-        <motion.div className="glass-card rounded-2xl overflow-hidden min-h-[400px]"
+        <motion.div className="glass-card rounded-2xl overflow-hidden min-h-[260px] sm:min-h-[320px]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           key={currentFolder.id}
         >
           {loading ? (
             viewMode === 'grid' ? (
-              <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 min-h-[400px]">
-                {Array.from({ length: 10 }).map((_, idx) => (
-                  <div key={idx} className="p-4 rounded-3xl border border-white/10 bg-white/[0.03] flex flex-col items-center gap-3">
+              <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-4 min-h-[260px] sm:min-h-[320px] max-h-[calc(100dvh-340px)] sm:max-h-[calc(100dvh-290px)] overflow-hidden">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div key={idx} className="p-4 rounded-3xl border border-white/10 bg-white/[0.03] flex flex-col items-center gap-3 h-fit">
                     <div className="w-12 h-12 rounded-xl glass-shimmer" />
                     <div className="h-3 w-3/4 rounded-md glass-shimmer" />
                     <div className="h-2.5 w-1/2 rounded-md glass-shimmer" />
@@ -2279,16 +2310,44 @@ function AdminFilesContent() {
                 ))}
               </div>
             ) : (
-              <div className="p-4 space-y-2.5 min-h-[400px]">
-                {Array.from({ length: 8 }).map((_, idx) => (
-                  <div key={idx} className="flex items-center justify-between p-3 rounded-xl border border-white/5 bg-white/[0.02]">
-                    <div className="flex items-center gap-3 flex-1">
-                      <div className="w-8 h-8 rounded-lg glass-shimmer shrink-0" />
-                      <div className="h-3.5 w-44 sm:w-64 rounded-md glass-shimmer" />
-                    </div>
-                    <div className="h-3 w-14 rounded-md glass-shimmer" />
-                  </div>
-                ))}
+              <div className="min-h-[260px] sm:min-h-[320px] max-h-[calc(100dvh-340px)] sm:max-h-[calc(100dvh-290px)] overflow-hidden">
+                <table className="w-full md:table-fixed text-left">
+                  <thead>
+                    <tr className="border-b border-white/10">
+                      <th className="w-10 sm:w-12 px-2 sm:px-4 py-3 text-center">
+                        <div className="w-4 h-4 rounded glass-shimmer mx-auto" />
+                      </th>
+                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider w-full md:w-[46%] lg:w-[50%]">Name</th>
+                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider md:w-[15%]">Size</th>
+                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider hidden md:table-cell md:w-[18%]">Modified</th>
+                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider text-right w-16 sm:w-20 md:w-[11%]">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Array.from({ length: 5 }).map((_, idx) => (
+                      <tr key={idx} className="border-b border-white/5 last:border-b-0">
+                        <td className="px-2 sm:px-4 py-3 text-center">
+                          <div className="w-4 h-4 rounded glass-shimmer mx-auto" />
+                        </td>
+                        <td className="px-2 sm:px-4 py-3 w-full md:w-[46%] lg:w-[50%]">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-lg glass-shimmer shrink-0" />
+                            <div className="h-3.5 w-36 sm:w-56 rounded-md glass-shimmer" />
+                          </div>
+                        </td>
+                        <td className="px-2 sm:px-4 py-3 md:w-[15%]">
+                          <div className="h-3 w-12 rounded-md glass-shimmer" />
+                        </td>
+                        <td className="px-2 sm:px-4 py-3 hidden md:table-cell md:w-[18%]">
+                          <div className="h-3 w-16 rounded-md glass-shimmer" />
+                        </td>
+                        <td className="px-2 sm:px-4 py-3 text-right w-16 sm:w-20 md:w-[11%]">
+                          <div className="h-5 w-5 rounded-lg glass-shimmer ml-auto" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )
           ) : filteredFiles.length === 0 ? (
@@ -2298,10 +2357,10 @@ function AdminFilesContent() {
             </div>
           ) : viewMode === 'list' ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
+              <table className="w-full md:table-fixed text-left">
                 <thead>
                   <tr className="border-b border-white/10">
-                    <th className="w-10 px-2 sm:px-4 py-3 text-center">
+                    <th className="w-10 sm:w-12 px-2 sm:px-4 py-3 text-center">
                       <button onClick={() => selected.size === filteredFiles.length ? setSelected(new Set()) : setSelected(new Set(filteredFiles.map(f => f.id)))}>
                         {selected.size === filteredFiles.length && filteredFiles.length > 0
                           ? <CheckSquare className="w-4 h-4 text-purple-400" />
@@ -2309,8 +2368,12 @@ function AdminFilesContent() {
                       </button>
                     </th>
                     {['Name', 'Size', 'Modified', 'Actions'].map(h => (
-                      <th key={h} className={`px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider ${h === 'Name' ? 'w-full' : ''
-                        } ${h === 'Modified' ? 'hidden md:table-cell' : ''}`}>{h}</th>
+                      <th key={h} className={`px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider ${
+                        h === 'Name' ? 'w-full md:w-[46%] lg:w-[50%]' :
+                        h === 'Size' ? 'md:w-[15%]' :
+                        h === 'Modified' ? 'hidden md:table-cell md:w-[18%]' :
+                        'text-right w-16 sm:w-20 md:w-[11%]'
+                      }`}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -2330,7 +2393,7 @@ function AdminFilesContent() {
                           {selected.has(file.id) ? <CheckSquare className="w-4 h-4 text-purple-400" /> : <Square className="w-4 h-4 text-gray-500 hover:text-gray-300" />}
                         </button>
                       </td>
-                      <td className="px-2 sm:px-4 py-3 w-full">
+                      <td className="px-2 sm:px-4 py-3 w-full md:w-[46%] lg:w-[50%]">
                         <div className="min-w-0">
                           <button
                             type="button"
@@ -2343,9 +2406,9 @@ function AdminFilesContent() {
                           </button>
                         </div>
                       </td>
-                      <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm whitespace-nowrap">{fmt(file.size, isFolder(file))}</td>
-                      <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm hidden md:table-cell whitespace-nowrap">{new Date(file.modifiedTime).toLocaleDateString()}</td>
-                      <td className="px-2 sm:px-4 py-3 text-right">
+                      <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm whitespace-nowrap tabular-nums md:w-[15%]">{fmt(file.size, isFolder(file))}</td>
+                      <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm hidden md:table-cell whitespace-nowrap tabular-nums md:w-[18%]">{new Date(file.modifiedTime).toLocaleDateString()}</td>
+                      <td className="px-2 sm:px-4 py-3 text-right w-16 sm:w-20 md:w-[11%]">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -2503,6 +2566,21 @@ function AdminFilesContent() {
                   <Download className="w-[18px] h-[18px] text-sky-400 shrink-0" />
                   <span>Download</span>
                 </button>
+
+                {canShareMobile && !isFolder(openActionMenu.file) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = openActionMenu.file;
+                      setOpenActionMenu(null);
+                      handleShareFile(target);
+                    }}
+                    className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+                  >
+                    <Share2 className="w-[18px] h-[18px] text-emerald-400 shrink-0" />
+                    <span>Share</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -3489,69 +3567,99 @@ function AdminFilesContent() {
 
                 {/* Circular Progress */}
                 <div className="relative w-24 h-24 mx-auto mb-6 mt-2">
-                  <svg viewBox="0 0 96 96" className="w-full h-full -rotate-90">
-                    <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
-                    <motion.circle
-                      cx="48" cy="48" r="40"
-                      fill="none"
-                      stroke="url(#dlGradAdmin)"
-                      strokeWidth="8"
-                      strokeLinecap="round"
-                      strokeDasharray={251}
-                      animate={{
-                        strokeDashoffset: 251 - (251 * (downloadProgress === -1 ? Math.round(fakeProgress) : downloadProgress)) / 100
-                      }}
-                      transition={{ duration: 0.3, ease: "easeOut" }}
-                      style={{ originX: '50%', originY: '50%' }}
-                    />
-                    <defs>
-                      <linearGradient id="dlGradAdmin" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#06b6d4" />
-                        <stop offset="100%" stopColor="#3b82f6" />
-                      </linearGradient>
-                    </defs>
-                  </svg>
+                  {downloadProgress === -1 ? (
+                    <svg viewBox="0 0 96 96" className="w-full h-full animate-spin" style={{ animationDuration: '1.4s' }}>
+                      <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(148,163,184,0.18)" strokeWidth="8" />
+                      <circle
+                        cx="48" cy="48" r="40"
+                        fill="none"
+                        stroke="url(#dlGradAdmin)"
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                        strokeDasharray="90 161"
+                      />
+                      <defs>
+                        <linearGradient id="dlGradAdmin" x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stopColor="#06b6d4" />
+                          <stop offset="100%" stopColor="#3b82f6" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 96 96" className="w-full h-full -rotate-90">
+                      <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(148,163,184,0.18)" strokeWidth="8" />
+                      <motion.circle
+                        cx="48" cy="48" r="40"
+                        fill="none"
+                        stroke="url(#dlGradAdmin)"
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                        strokeDasharray={251}
+                        animate={{
+                          strokeDashoffset: 251 - (251 * downloadProgress) / 100
+                        }}
+                        transition={{ duration: 0.25, ease: "easeOut" }}
+                        style={{ originX: '50%', originY: '50%' }}
+                      />
+                      <defs>
+                        <linearGradient id="dlGradAdmin" x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stopColor="#06b6d4" />
+                          <stop offset="100%" stopColor="#3b82f6" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                  )}
                   <div className="absolute inset-0 flex items-center justify-center">
                     <motion.span
-                      key={downloadProgress === -1 ? 'fake' : 'real'}
-                      initial={{ scale: 0.8, opacity: 0 }}
+                      key={downloadProgress === -1 ? (downloadedBytes > 0 ? 'bytes' : 'prep') : 'real'}
+                      initial={{ scale: 0.9, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
-                      className="text-xl font-bold text-white tabular-nums"
+                      className="text-sm sm:text-base font-bold text-[var(--foreground)] tabular-nums px-1 text-center"
                     >
                       {downloadProgress === -1
-                        ? `${Math.round(fakeProgress)}%`
+                        ? (downloadedBytes > 0 ? fmt(String(downloadedBytes)) : '...')
                         : `${downloadProgress}%`
                       }
                     </motion.span>
                   </div>
                 </div>
 
-                <h3 className="text-lg font-bold text-white mb-1">
+                <h3 className="text-lg font-bold text-[var(--foreground)] mb-1">
                   {downloadProgress === -1
-                    ? (fakeProgress < 35 ? 'Preparing...' : `Downloading ${Math.round(fakeProgress)}%`)
+                    ? (downloadedBytes > 0 ? 'Downloading...' : 'Preparing...')
                     : downloadProgress === 100
                       ? '100% Complete!'
                       : `Downloading ${downloadProgress}%`}
                 </h3>
-                <p className="text-xs text-gray-400 leading-relaxed">
+                <p className="text-xs text-[var(--color-muted-val)] leading-relaxed">
                   {downloadProgress === -1
-                    ? (fakeProgress < 35 ? 'Zipping & preparing your files, please wait' : 'Transferring file data...')
+                    ? (downloadedBytes > 0
+                        ? `${fmt(String(downloadedBytes))} received • Transferring ZIP data...`
+                        : 'Zipping & preparing your files on cloud, please wait...')
                     : downloadProgress === 100
                       ? 'File downloaded successfully'
-                      : 'Downloading your files...'}
+                      : `${downloadedBytes > 0 ? `${fmt(String(downloadedBytes))} transferred` : 'Downloading your files...'}`}
                 </p>
 
                 {/* Progress bar */}
-                <div className="mt-6 h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                  <motion.div
-                    className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full"
-                    animate={{ width: `${downloadProgress === -1 ? Math.round(fakeProgress) : downloadProgress}%` }}
-                    transition={{ duration: 0.3, ease: "easeOut" }}
-                  />
+                <div className="mt-6 h-1.5 w-full bg-slate-200/80 dark:bg-white/10 rounded-full overflow-hidden">
+                  {downloadProgress === -1 ? (
+                    <motion.div
+                      className="h-full w-1/3 bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full"
+                      animate={{ x: ['-100%', '300%'] }}
+                      transition={{ duration: 1.25, repeat: Infinity, ease: 'easeInOut' }}
+                    />
+                  ) : (
+                    <motion.div
+                      className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full"
+                      animate={{ width: `${downloadProgress}%` }}
+                      transition={{ duration: 0.25, ease: "easeOut" }}
+                    />
+                  )}
                 </div>
 
                 {/* Reassurance Note */}
-                <p className="mt-5 text-[11px] text-gray-400/80 bg-white/5 py-2 px-3 rounded-xl border border-white/5 leading-snug">
+                <p className="mt-5 text-[11px] text-[var(--color-muted-val)] bg-slate-100/80 dark:bg-white/5 py-2 px-3 rounded-xl border border-[var(--color-border-val)] leading-snug">
                   ⚡ Large ZIPs take a moment to compress on cloud. Please keep app open.
                 </p>
 

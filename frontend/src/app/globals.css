@@ -56,11 +56,11 @@
   --foreground: #0f172a;
   --color-surface-val: rgba(255, 255, 255, 0.78);
   --color-surface-hover-val: rgba(241, 245, 249, 0.92);
-  --color-muted-val: #64748b;
-  --color-border-val: rgba(203, 213, 225, 0.7);
+  --color-muted-val: #475569;
+  --color-border-val: rgba(148, 163, 184, 0.35);
 
-  --glass-card-bg: rgba(255, 255, 255, 0.74);
-  --glass-card-border: rgba(226, 232, 240, 0.9);
+  --glass-card-bg: rgba(255, 255, 255, 0.82);
+  --glass-card-border: rgba(203, 213, 225, 0.9);
   --glass-card-shadow: 0 10px 30px -6px rgba(99, 102, 241, 0.12), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
 
   --soft-glass-bg: rgba(255, 255, 255, 0.72);
