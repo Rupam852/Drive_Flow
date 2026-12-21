@@ -2610,10 +2610,33 @@ function AdminFilesContent() {
                   </div>
 
                   {previewLoading && (isImage(previewFile) || isVideo(previewFile) || previewFile.mimeType === 'application/pdf' || isConvertible(previewFile)) && (
-                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0c0a18]/90 backdrop-blur-sm">
-                      <Loader2 className="w-9 h-9 text-purple-400 animate-spin" />
-                      <p className="text-sm font-medium !text-white">Loading preview...</p>
-                      <p className="text-xs !text-slate-300 max-w-xs truncate px-4">{previewFile.name}</p>
+                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 bg-[#0c0a18]/92 backdrop-blur-md">
+                      <div className="w-full max-w-sm rounded-3xl bg-white/[0.04] border border-white/10 p-6 shadow-2xl space-y-5">
+                        <div className="flex items-center gap-3.5">
+                          <div className="w-11 h-11 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center shrink-0 animate-pulse">
+                            <FileIcon file={previewFile} />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-sm font-semibold !text-white truncate">{previewFile.name}</p>
+                            <p className="text-xs !text-slate-400">Preparing preview...</p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          <div className="h-3 w-full rounded-full glass-shimmer" />
+                          <div className="h-3 w-5/6 rounded-full glass-shimmer" />
+                          <div className="h-3 w-2/3 rounded-full glass-shimmer" />
+                        </div>
+
+                        <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                          <motion.div
+                            initial={{ x: '-100%' }}
+                            animate={{ x: '200%' }}
+                            transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }}
+                            className="h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-sky-400 to-transparent"
+                          />
+                        </div>
+                      </div>
                     </div>
                   )}
 

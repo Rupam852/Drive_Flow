@@ -11,7 +11,6 @@ import {
   ArrowUpRight,
   FolderOpen,
   Sparkles,
-  RefreshCw,
   Clock,
   Settings,
   Bell,
@@ -103,7 +102,6 @@ export default function UserDashboard() {
   const [userName, setUserName] = useState<string>('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
@@ -141,8 +139,6 @@ export default function UserDashboard() {
         setLoading(false);
         return;
       }
-
-      if (isManualRefresh) setRefreshing(true);
 
       const [statsRes, filesRes, logsRes] = await Promise.all([
         api.get('/files/stats').catch((e) => {
@@ -190,7 +186,6 @@ export default function UserDashboard() {
       }
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, [router]);
 
@@ -392,15 +387,6 @@ export default function UserDashboard() {
           </hgroup>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => load(true)}
-              disabled={refreshing}
-              aria-label="Refresh dashboard stats"
-              className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/10 border border-[var(--color-border-val)] text-[var(--foreground)] transition-transform active:scale-95 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-purple-500"
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-purple-400' : ''}`} />
-            </button>
             <Link
               href="/user/files"
               className="inline-flex items-center gap-2 px-5 h-11 rounded-2xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 !text-white text-sm font-semibold shadow-lg shadow-sky-500/20 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-sky-400"
@@ -616,7 +602,7 @@ export default function UserDashboard() {
       </div>
 
       {/* Bottom Bento: Recent Activity + Quick Navigation */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 lazy-section">
         <motion.article
           {...motionProps(0.32)}
           className="lg:col-span-3 glass-card p-5 sm:p-6 rounded-3xl border border-[var(--glass-card-border)]"
