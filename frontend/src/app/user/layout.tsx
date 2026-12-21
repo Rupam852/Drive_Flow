@@ -36,6 +36,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
   const [isNativeApp, setIsNativeApp] = useState(false);
   const [mounted, setMounted] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [isSessionExpired, setIsSessionExpired] = useState(false);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [prefs, setPrefs] = useState<UserPreferences>(() => getStoredPreferences('user'));
@@ -345,7 +346,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
         </nav>
 
         <div className="p-4 border-t border-white/10">
-          <button onClick={() => handleLogout(false)}
+          <button onClick={() => setShowLogoutConfirm(true)}
             className="flex items-center gap-3 px-4 py-3 rounded-xl text-gray-400 hover:bg-red-500/10 hover:text-red-400 transition-all w-full">
             <LogOut className="w-5 h-5" />
             <span className="font-medium">Logout</span>
@@ -431,6 +432,59 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
           );
         })}
       </nav>
+      )}
+
+      {/* Sign Out Confirmation Modal */}
+      {showLogoutConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="user-logout-confirm-title"
+          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          onClick={() => setShowLogoutConfirm(false)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            onClick={(e) => e.stopPropagation()}
+            className="glass-card w-full max-w-sm rounded-3xl border border-[var(--glass-card-border)] p-6 shadow-2xl space-y-5"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-red-500/15 border border-red-500/25 flex items-center justify-center shrink-0">
+                <LogOut className="w-5 h-5 text-red-400" />
+              </div>
+              <div>
+                <h3 id="user-logout-confirm-title" className="text-base font-bold text-[var(--foreground)]">
+                  Sign Out?
+                </h3>
+                <p className="text-xs text-[var(--color-muted-val)] mt-0.5">
+                  Are you sure you want to log out of DriveFlow?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(false)}
+                className="flex-1 py-2.5 px-4 rounded-2xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-[var(--foreground)] border border-[var(--color-border-val)] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLogoutConfirm(false);
+                  handleLogout(false);
+                }}
+                className="flex-1 py-2.5 px-4 rounded-2xl text-xs font-semibold bg-red-600 hover:bg-red-500 !text-white shadow-lg shadow-red-500/20 transition-all active:scale-95"
+              >
+                Yes, Sign Out
+              </button>
+            </div>
+          </motion.div>
+        </div>
       )}
     </div>
   );

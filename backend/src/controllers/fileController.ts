@@ -32,8 +32,15 @@ const DRIVE_FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID as string;
 const B2_ROOT_ID = 'B2_ROOT';
 const B2_QUOTA_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB free tier
 
+const DEFAULT_FILES_NOTICE = 'New semester notes & lab assignments are updated here regularly.';
+
 const getOrCreateStorageConfig = async () => {
-  const cached = await redisGet<{ adminDefaultStorage: 'b2' | 'gdrive'; userStorageVisibility: 'b2' | 'gdrive' | 'both' }>('storage_config');
+  const cached = await redisGet<{
+    adminDefaultStorage: 'b2' | 'gdrive';
+    userStorageVisibility: 'b2' | 'gdrive' | 'both';
+    filesNoticeEnabled: boolean;
+    filesNoticeText: string;
+  }>('storage_config');
   if (cached) return cached;
 
   let config = await StorageConfig.findOne();
@@ -41,11 +48,15 @@ const getOrCreateStorageConfig = async () => {
     config = await StorageConfig.create({
       adminDefaultStorage: 'b2',
       userStorageVisibility: 'both',
+      filesNoticeEnabled: true,
+      filesNoticeText: DEFAULT_FILES_NOTICE,
     });
   }
   const plain = {
     adminDefaultStorage: config.adminDefaultStorage,
     userStorageVisibility: config.userStorageVisibility,
+    filesNoticeEnabled: typeof config.filesNoticeEnabled === 'boolean' ? config.filesNoticeEnabled : true,
+    filesNoticeText: typeof config.filesNoticeText === 'string' ? config.filesNoticeText : DEFAULT_FILES_NOTICE,
   };
   await redisSet('storage_config', plain, 300);
   return plain;
@@ -1995,6 +2006,8 @@ export const getStorageConfig = async (req: Request, res: Response) => {
     res.json({
       adminDefaultStorage: config.adminDefaultStorage,
       userStorageVisibility: config.userStorageVisibility,
+      filesNoticeEnabled: config.filesNoticeEnabled,
+      filesNoticeText: config.filesNoticeText,
       b2Configured: isB2Configured(),
     });
   } catch (error) {
@@ -2006,12 +2019,14 @@ export const getStorageConfig = async (req: Request, res: Response) => {
 // @route PUT /api/files/storage-config
 export const updateStorageConfig = async (req: Request, res: Response) => {
   try {
-    const { adminDefaultStorage, userStorageVisibility } = req.body;
+    const { adminDefaultStorage, userStorageVisibility, filesNoticeEnabled, filesNoticeText } = req.body;
     let config = await StorageConfig.findOne();
     if (!config) {
       config = await StorageConfig.create({
         adminDefaultStorage: 'b2',
         userStorageVisibility: 'both',
+        filesNoticeEnabled: true,
+        filesNoticeText: DEFAULT_FILES_NOTICE,
       });
     }
 
@@ -2021,6 +2036,12 @@ export const updateStorageConfig = async (req: Request, res: Response) => {
     if (userStorageVisibility === 'b2' || userStorageVisibility === 'gdrive' || userStorageVisibility === 'both') {
       config.userStorageVisibility = userStorageVisibility;
     }
+    if (typeof filesNoticeEnabled === 'boolean') {
+      config.filesNoticeEnabled = filesNoticeEnabled;
+    }
+    if (typeof filesNoticeText === 'string') {
+      config.filesNoticeText = filesNoticeText.trim().slice(0, 200);
+    }
 
     await config.save();
     await redisDel('storage_config');
@@ -2028,6 +2049,8 @@ export const updateStorageConfig = async (req: Request, res: Response) => {
     res.json({
       adminDefaultStorage: config.adminDefaultStorage,
       userStorageVisibility: config.userStorageVisibility,
+      filesNoticeEnabled: config.filesNoticeEnabled,
+      filesNoticeText: config.filesNoticeText,
       b2Configured: isB2Configured(),
     });
   } catch (error) {

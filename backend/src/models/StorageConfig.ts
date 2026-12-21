@@ -6,6 +6,8 @@ export type UserStorageVisibility = 'b2' | 'gdrive' | 'both';
 export interface IStorageConfig extends Document {
   adminDefaultStorage: StorageProvider;
   userStorageVisibility: UserStorageVisibility;
+  filesNoticeEnabled: boolean;
+  filesNoticeText: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -21,6 +23,14 @@ const storageConfigSchema = new Schema<IStorageConfig>(
       type: String,
       enum: ['b2', 'gdrive', 'both'],
       default: 'both',
+    },
+    filesNoticeEnabled: {
+      type: Boolean,
+      default: true,
+    },
+    filesNoticeText: {
+      type: String,
+      default: 'New semester notes & lab assignments are updated here regularly.',
     },
   },
   { timestamps: true }

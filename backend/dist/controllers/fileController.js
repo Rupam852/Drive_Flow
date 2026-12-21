@@ -21,6 +21,7 @@ const redis_1 = require("../config/redis");
 const DRIVE_FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID;
 const B2_ROOT_ID = 'B2_ROOT';
 const B2_QUOTA_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB free tier
+const DEFAULT_FILES_NOTICE = 'New semester notes & lab assignments are updated here regularly.';
 const getOrCreateStorageConfig = async () => {
     const cached = await (0, redis_1.redisGet)('storage_config');
     if (cached)
@@ -30,11 +31,15 @@ const getOrCreateStorageConfig = async () => {
         config = await StorageConfig_1.StorageConfig.create({
             adminDefaultStorage: 'b2',
             userStorageVisibility: 'both',
+            filesNoticeEnabled: true,
+            filesNoticeText: DEFAULT_FILES_NOTICE,
         });
     }
     const plain = {
         adminDefaultStorage: config.adminDefaultStorage,
         userStorageVisibility: config.userStorageVisibility,
+        filesNoticeEnabled: typeof config.filesNoticeEnabled === 'boolean' ? config.filesNoticeEnabled : true,
+        filesNoticeText: typeof config.filesNoticeText === 'string' ? config.filesNoticeText : DEFAULT_FILES_NOTICE,
     };
     await (0, redis_1.redisSet)('storage_config', plain, 300);
     return plain;
@@ -1810,6 +1815,8 @@ const getStorageConfig = async (req, res) => {
         res.json({
             adminDefaultStorage: config.adminDefaultStorage,
             userStorageVisibility: config.userStorageVisibility,
+            filesNoticeEnabled: config.filesNoticeEnabled,
+            filesNoticeText: config.filesNoticeText,
             b2Configured: (0, backblazeB2_1.isB2Configured)(),
         });
     }
@@ -1822,12 +1829,14 @@ exports.getStorageConfig = getStorageConfig;
 // @route PUT /api/files/storage-config
 const updateStorageConfig = async (req, res) => {
     try {
-        const { adminDefaultStorage, userStorageVisibility } = req.body;
+        const { adminDefaultStorage, userStorageVisibility, filesNoticeEnabled, filesNoticeText } = req.body;
         let config = await StorageConfig_1.StorageConfig.findOne();
         if (!config) {
             config = await StorageConfig_1.StorageConfig.create({
                 adminDefaultStorage: 'b2',
                 userStorageVisibility: 'both',
+                filesNoticeEnabled: true,
+                filesNoticeText: DEFAULT_FILES_NOTICE,
             });
         }
         if (adminDefaultStorage === 'b2' || adminDefaultStorage === 'gdrive') {
@@ -1836,12 +1845,20 @@ const updateStorageConfig = async (req, res) => {
         if (userStorageVisibility === 'b2' || userStorageVisibility === 'gdrive' || userStorageVisibility === 'both') {
             config.userStorageVisibility = userStorageVisibility;
         }
+        if (typeof filesNoticeEnabled === 'boolean') {
+            config.filesNoticeEnabled = filesNoticeEnabled;
+        }
+        if (typeof filesNoticeText === 'string') {
+            config.filesNoticeText = filesNoticeText.trim().slice(0, 200);
+        }
         await config.save();
         await (0, redis_1.redisDel)('storage_config');
         await (0, redis_1.invalidateFileCache)();
         res.json({
             adminDefaultStorage: config.adminDefaultStorage,
             userStorageVisibility: config.userStorageVisibility,
+            filesNoticeEnabled: config.filesNoticeEnabled,
+            filesNoticeText: config.filesNoticeText,
             b2Configured: (0, backblazeB2_1.isB2Configured)(),
         });
     }

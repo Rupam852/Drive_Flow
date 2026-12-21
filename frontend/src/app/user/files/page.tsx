@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid } from 'lucide-react';
+import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid, Megaphone } from 'lucide-react';
 import api, { getApiUrl } from '@/lib/api';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -74,6 +74,19 @@ export default function UserFilesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [stats, setStats] = useState<any>(null);
+  const [filesNotice, setFilesNotice] = useState<{ enabled: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    api.get('/files/storage-config')
+      .then(res => {
+        if (res.data?.filesNoticeEnabled && res.data?.filesNoticeText) {
+          setFilesNotice({ enabled: true, text: res.data.filesNoticeText });
+        } else {
+          setFilesNotice(null);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [downloadingFile, setDownloadingFile] = useState<any>(null);
@@ -891,6 +904,15 @@ export default function UserFilesPage() {
               )}
             </div>
           </div>
+
+          {filesNotice?.enabled && filesNotice.text && (
+            <div className="flex-1 min-w-0 lg:max-w-md flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-400">
+              <Megaphone className="w-4 h-4 shrink-0" />
+              <p className="text-xs font-medium text-[var(--foreground)] line-clamp-2 sm:truncate" title={filesNotice.text}>
+                {filesNotice.text}
+              </p>
+            </div>
+          )}
 
           <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
             <div className="flex bg-white/5 p-1 rounded-2xl border border-[var(--color-border-val)]" role="group" aria-label="View mode">
