@@ -4,6 +4,7 @@ import { User } from '../models/User';
 import { DeviceToken } from '../models/DeviceToken';
 import { logActivity } from '../utils/logger';
 import { sendCustomEmail, buildDriveFlowEmailHtml, cleanEmailSubject } from '../utils/mailer';
+import { getFrontendUrl } from '../utils/frontendUrl';
 import { sendPushNotification, getFirebaseStatus } from '../utils/firebase';
 
 // @desc    Get in-app notifications for the logged-in user
@@ -237,7 +238,7 @@ export const createAdminNotification = async (req: Request, res: Response) => {
 
           const cleanSubject = cleanEmailSubject(title.trim());
           const cleanBody = inAppMessage.replace(/\n/g, '<br/>');
-          const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+          const frontendUrl = getFrontendUrl(req);
 
           let buttonUrl: string | undefined = undefined;
           let buttonText: string | undefined = undefined;

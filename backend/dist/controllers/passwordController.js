@@ -8,6 +8,7 @@ const crypto_1 = __importDefault(require("crypto"));
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const User_1 = require("../models/User");
 const mailer_1 = require("../utils/mailer");
+const frontendUrl_1 = require("../utils/frontendUrl");
 // Store tokens temporarily in memory (in production use Redis or DB)
 const resetTokens = new Map();
 const forgotPassword = async (req, res) => {
@@ -33,7 +34,7 @@ const forgotPassword = async (req, res) => {
             email,
             expires: Date.now() + 10 * 60 * 1000, // 10 minutes
         });
-        const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+        const frontendUrl = (0, frontendUrl_1.getFrontendUrl)(req);
         const resetUrl = `${frontendUrl}/reset-password?token=${token}`;
         const emailSubject = 'DriveFlow: Password Reset Request';
         const emailHtml = (0, mailer_1.buildDriveFlowEmailHtml)({

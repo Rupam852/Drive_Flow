@@ -8,6 +8,7 @@ import { FileMetadata } from '../models/FileMetadata';
 import { StorageConfig } from '../models/StorageConfig';
 import { ActivityLog } from '../models/ActivityLog';
 import { User } from '../models/User';
+import { getFrontendUrl } from '../utils/frontendUrl';
 import { logActivity } from '../utils/logger';
 import { AuthRequest } from '../middleware/authMiddleware';
 import mongoose from 'mongoose';
@@ -1588,7 +1589,7 @@ export const updateUserStatus = async (req: Request, res: Response) => {
     // Trigger email notification asynchronously so it doesn't block the API response
     (async () => {
       try {
-        const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+        const frontendUrl = getFrontendUrl(req);
         if (status === 'approved') {
           const approvedHtml = buildDriveFlowEmailHtml({
             title: 'Account Approved',

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
+import { getFrontendUrl } from './frontendUrl';
 
 dotenv.config();
 
@@ -332,7 +333,7 @@ export const sendOtpEmail = async (to: string, otp: string) => {
     console.warn(`[Failover] Brevo direct SMTP failed for OTP to ${to} (${brevoErr?.message}), trying Vercel Brevo relay...`);
   }
 
-  const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+  const frontendUrl = getFrontendUrl();
 
   // 2. Try Vercel relay with Brevo
   try {
@@ -390,7 +391,7 @@ export const sendCustomEmail = async (
   preferredProvider: 'brevo' | 'gmail' = 'brevo'
 ) => {
   const cleanSubj = cleanEmailSubject(subject);
-  const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+  const frontendUrl = getFrontendUrl();
 
   // 1. Try Preferred Provider directly (Brevo tries port 587 then port 2525)
   try {

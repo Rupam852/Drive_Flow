@@ -4,6 +4,7 @@ exports.revokeOtherSessions = exports.revokeSession = exports.getSessions = expo
 const User_1 = require("../models/User");
 const DeviceSession_1 = require("../models/DeviceSession");
 const deviceSession_1 = require("../utils/deviceSession");
+const frontendUrl_1 = require("../utils/frontendUrl");
 const mailer_1 = require("../utils/mailer");
 const logger_1 = require("../utils/logger");
 // @desc    Get all users (Admin only)
@@ -31,7 +32,7 @@ const approveUser = async (req, res) => {
             // Dispatch welcome activation email asynchronously
             (async () => {
                 try {
-                    const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+                    const frontendUrl = (0, frontendUrl_1.getFrontendUrl)(req);
                     const approvedHtml = (0, mailer_1.buildDriveFlowEmailHtml)({
                         title: 'Account Approved',
                         userName: user.name,
@@ -201,7 +202,7 @@ const sendNotification = async (req, res) => {
         const sanitizedSubject = (0, mailer_1.cleanEmailSubject)(subject.trim());
         const cleanMessage = message.trim();
         const cleanLink = link && typeof link === 'string' && link.trim().startsWith('http') ? link.trim() : null;
-        const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+        const frontendUrl = (0, frontendUrl_1.getFrontendUrl)(req);
         // Route direct APK downloads through official web app to prevent spam/phishing flags
         let buttonUrl = undefined;
         let buttonText = undefined;

@@ -14,6 +14,7 @@ const mailer_1 = require("../utils/mailer");
 const crypto_1 = __importDefault(require("crypto"));
 const google_auth_library_1 = require("google-auth-library");
 const deviceSession_1 = require("../utils/deviceSession");
+const frontendUrl_1 = require("../utils/frontendUrl");
 const DeviceSession_1 = require("../models/DeviceSession");
 const generateToken = (id, role, sid) => {
     return jsonwebtoken_1.default.sign(sid ? { id, role, sid } : { id, role }, process.env.JWT_SECRET, {
@@ -170,7 +171,7 @@ const verifyEmail = async (req, res) => {
             </div>
           `,
                     buttonText: 'Open Admin Dashboard',
-                    buttonUrl: `${process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app'}/login`,
+                    buttonUrl: `${(0, frontendUrl_1.getFrontendUrl)(req)}/login`,
                     noticeText: 'DriveFlow Admin System Notification',
                 });
                 await (0, mailer_1.sendCustomEmail)(adminEmail, 'DriveFlow: New user pending approval', adminHtml);
@@ -556,7 +557,7 @@ const googleAuth = async (req, res) => {
           </div>
         `,
                 buttonText: 'Open Admin Dashboard',
-                buttonUrl: `${process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app'}/login`,
+                buttonUrl: `${(0, frontendUrl_1.getFrontendUrl)(req)}/login`,
                 noticeText: 'DriveFlow Admin System Notification',
             });
             (0, mailer_1.sendCustomEmail)(adminEmail, 'DriveFlow: New user pending approval', adminHtml).catch(console.error);

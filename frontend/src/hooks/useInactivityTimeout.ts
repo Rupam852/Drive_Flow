@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { getStoredPreferences } from '@/lib/userPreferences';
+import api from '@/lib/api';
 
 export function isNativeMobileApp(): boolean {
   if (typeof window === 'undefined') return false;
@@ -120,4 +121,37 @@ export function clearExpiredSession(role: 'user' | 'admin') {
     localStorage.removeItem('role');
     localStorage.removeItem('token');
   }
+}
+
+/**
+ * Lightweight session heartbeat for both Website and Android App.
+ * Detects remote device logout within seconds (or immediately on tab/app focus).
+ */
+export function useSessionHeartbeat(role: 'user' | 'admin') {
+  useEffect(() => {
+    const tokenKey = role === 'admin' ? 'token_admin' : 'token_user';
+
+    const verifySession = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      const token = localStorage.getItem(tokenKey) || localStorage.getItem('token');
+      if (!token) return;
+      api.get('/auth/session').catch(() => {});
+    };
+
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') {
+        verifySession();
+      }
+    };
+
+    window.addEventListener('focus', verifySession);
+    document.addEventListener('visibilitychange', handleVisible);
+    const interval = setInterval(verifySession, 12000);
+
+    return () => {
+      window.removeEventListener('focus', verifySession);
+      document.removeEventListener('visibilitychange', handleVisible);
+      clearInterval(interval);
+    };
+  }, [role]);
 }

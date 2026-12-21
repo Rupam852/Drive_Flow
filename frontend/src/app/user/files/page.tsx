@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid, Megaphone, RefreshCw, Share2 } from 'lucide-react';
+import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid, Megaphone, RefreshCw, Share2, Star, Info, ArrowUpDown } from 'lucide-react';
 import { canShareFilesOnDevice, shareDownloadedBlob } from '@/lib/shareFile';
 import api, { getApiUrl } from '@/lib/api';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
@@ -160,15 +160,50 @@ export default function UserFilesPage() {
   }, [path]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
+  const [sortBy, setSortBy] = useState<'name-asc' | 'newest' | 'size-desc'>('name-asc');
+  const [starredIds, setStarredIds] = useState<Set<string>>(new Set());
+  const [detailsFile, setDetailsFile] = useState<DriveFile | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [filesNotice, setFilesNotice] = useState<{ enabled: boolean; text: string } | null>(null);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [openActionMenu, setOpenActionMenu] = useState<{ file: DriveFile; top: number; right: number; openUp: boolean } | null>(null);
   const [canShareMobile, setCanShareMobile] = useState(false);
 
+  const getStarStorageKey = () => {
+    try {
+      const raw = localStorage.getItem('user');
+      const u = raw ? JSON.parse(raw) : null;
+      const uid = u?._id || u?.id || u?.email || 'default';
+      return `driveflow_starred_${uid}`;
+    } catch {
+      return 'driveflow_starred_default';
+    }
+  };
+
   useEffect(() => {
     setCanShareMobile(canShareFilesOnDevice());
+    try {
+      const raw = localStorage.getItem(getStarStorageKey());
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setStarredIds(new Set(parsed));
+      }
+    } catch {}
   }, []);
+
+  const toggleStar = (file: DriveFile) => {
+    setStarredIds((prev) => {
+      const next = new Set(prev);
+      const added = !next.has(file.id);
+      if (added) next.add(file.id);
+      else next.delete(file.id);
+      try {
+        localStorage.setItem(getStarStorageKey(), JSON.stringify(Array.from(next)));
+      } catch {}
+      addToast(added ? `Added "${file.name}" to Favorites` : `Removed "${file.name}" from Favorites`);
+      return next;
+    });
+  };
 
   const [manualRefreshing, setManualRefreshing] = useState(false);
 
@@ -401,6 +436,7 @@ export default function UserFilesPage() {
   const filteredFiles = useMemo(() => {
     const matchesCategory = (f: DriveFile) => {
       if (activeCategory === 'all') return true;
+      if (activeCategory === 'starred') return starredIds.has(f.id);
       if (activeCategory === 'folders') return isFolder(f);
       if (activeCategory === 'images') return isImage(f);
       if (activeCategory === 'docs') return isDoc(f);
@@ -413,10 +449,52 @@ export default function UserFilesPage() {
       const bFolder = isFolder(b);
       if (aFolder && !bFolder) return -1;
       if (!aFolder && bFolder) return 1;
+
+      if (sortBy === 'newest') {
+        const tA = new Date(a.modifiedTime || 0).getTime();
+        const tB = new Date(b.modifiedTime || 0).getTime();
+        if (tB !== tA) return tB - tA;
+      } else if (sortBy === 'size-desc') {
+        const sA = parseInt(a.size || '0', 10) || 0;
+        const sB = parseInt(b.size || '0', 10) || 0;
+        if (sB !== sA) return sB - sA;
+      }
+
       return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
     });
     return sorted;
-  }, [files, activeCategory]);
+  }, [files, activeCategory, sortBy, starredIds]);
+
+  // Desktop keyboard shortcuts: Esc closes modals/menus, Backspace navigates to parent folder
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (openActionMenu) { setOpenActionMenu(null); return; }
+        if (detailsFile) { setDetailsFile(null); return; }
+        if (previewFile) { setPreviewFile(null); setPreviewToken(''); return; }
+        if (showDownloadModal) { setShowDownloadModal(false); return; }
+        if (showMoveModal) { setShowMoveModal(false); return; }
+        if (zipNameModal) { setZipNameModal(false); return; }
+      } else if (e.key === 'Backspace' && !isTyping) {
+        if (previewFile || detailsFile || showDownloadModal || showMoveModal || zipNameModal || openActionMenu) return;
+        if (path.length > 1) {
+          e.preventDefault();
+          breadcrumbNav(path.length - 2);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [openActionMenu, detailsFile, previewFile, showDownloadModal, showMoveModal, zipNameModal, path.length]);
 
   const navigate = (folder: DriveFile) => {
     setSelected(new Set());
@@ -1101,6 +1179,7 @@ export default function UserFilesPage() {
               { id: 'images', label: 'Images', icon: <Image className="w-3.5 h-3.5 text-sky-400" /> },
               { id: 'docs', label: 'Docs', icon: <FileText className="w-3.5 h-3.5 text-emerald-400" /> },
               { id: 'videos', label: 'Videos', icon: <Film className="w-3.5 h-3.5 text-purple-400" /> },
+              { id: 'starred', label: 'Starred', icon: <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400/40" /> },
             ].map(cat => (
               <button key={cat.id} onClick={() => setActiveCategory(cat.id)}
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold transition-all border shrink-0 cursor-pointer
@@ -1110,6 +1189,21 @@ export default function UserFilesPage() {
                 {cat.icon} <span>{cat.label}</span>
               </button>
             ))}
+
+            {/* Sort Dropdown */}
+            <div className="relative flex items-center shrink-0">
+              <ArrowUpDown className="w-3.5 h-3.5 text-[var(--color-muted-val)] absolute left-3 pointer-events-none" />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'name-asc' | 'newest' | 'size-desc')}
+                aria-label="Sort files"
+                className="pl-8 pr-3 py-2 rounded-2xl text-xs font-semibold bg-slate-100/90 dark:bg-white/5 text-[var(--foreground)] border border-[var(--color-border-val)] hover:bg-slate-200/80 dark:hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-sky-500/40 cursor-pointer appearance-none"
+              >
+                <option value="name-asc" className="bg-white dark:bg-[#0f172a]">Name (A–Z)</option>
+                <option value="newest" className="bg-white dark:bg-[#0f172a]">Newest</option>
+                <option value="size-desc" className="bg-white dark:bg-[#0f172a]">Largest Size</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -1214,6 +1308,9 @@ export default function UserFilesPage() {
                                 <FileIcon file={file} />
                               </div>
                               <span className="text-sm font-medium truncate min-w-0" title={file.name}>{file.name}</span>
+                              {starredIds.has(file.id) && (
+                                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                              )}
                             </button>
                           </div>
                         </div>
@@ -1314,7 +1411,10 @@ export default function UserFilesPage() {
                     <FileIcon file={file} />
                   </div>
                   <div className="text-center w-full space-y-1">
-                    <p className="text-[var(--foreground)] text-xs font-semibold line-clamp-2 break-words" title={file.name}>{file.name}</p>
+                    <p className="text-[var(--foreground)] text-xs font-semibold line-clamp-2 break-words inline-flex items-center justify-center gap-1" title={file.name}>
+                      <span>{file.name}</span>
+                      {starredIds.has(file.id) && <Star className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />}
+                    </p>
                     <p className="text-[var(--color-muted-val)] text-[10px] font-medium tabular-nums">{fmt(file.size, isFolder(file))}</p>
                   </div>
 
@@ -1392,8 +1492,135 @@ export default function UserFilesPage() {
                     <span>Share</span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openActionMenu.file;
+                    setOpenActionMenu(null);
+                    toggleStar(target);
+                  }}
+                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+                >
+                  <Star className={`w-[18px] h-[18px] text-amber-400 shrink-0 ${starredIds.has(openActionMenu.file.id) ? 'fill-amber-400' : ''}`} />
+                  <span>{starredIds.has(openActionMenu.file.id) ? 'Remove Favorite' : 'Add to Favorites'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openActionMenu.file;
+                    setOpenActionMenu(null);
+                    setDetailsFile(target);
+                  }}
+                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+                >
+                  <Info className="w-[18px] h-[18px] text-indigo-400 shrink-0" />
+                  <span>Details</span>
+                </button>
               </motion.div>
             </>
+          )}
+        </AnimatePresence>
+
+        {/* File Details Modal */}
+        <AnimatePresence>
+          {detailsFile && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[150] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+              onClick={() => setDetailsFile(null)}
+            >
+              <motion.div
+                initial={{ scale: 0.94, opacity: 0, y: 10 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.94, opacity: 0, y: 10 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 p-6 shadow-2xl space-y-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-white/5 border border-[var(--color-border-val)] flex items-center justify-center shrink-0">
+                      <FileIcon file={detailsFile} />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white break-words">
+                        {detailsFile.name}
+                      </h3>
+                      <p className="text-xs text-[var(--color-muted-val)] mt-0.5">
+                        {isFolder(detailsFile) ? 'Folder' : (detailsFile.mimeType || 'File')}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDetailsFile(null)}
+                    aria-label="Close details"
+                    className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-[var(--color-border-val)] bg-slate-50/80 dark:bg-white/[0.03] divide-y divide-[var(--color-border-val)] text-xs sm:text-sm">
+                  <div className="flex items-center justify-between px-4 py-3 gap-4">
+                    <span className="text-[var(--color-muted-val)] font-medium">Size</span>
+                    <span className="font-semibold text-[var(--foreground)] tabular-nums text-right">
+                      {fmt(detailsFile.size, isFolder(detailsFile))}
+                      {!isFolder(detailsFile) && detailsFile.size ? ` (${parseInt(detailsFile.size, 10).toLocaleString()} bytes)` : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-4 py-3 gap-4">
+                    <span className="text-[var(--color-muted-val)] font-medium">Modified</span>
+                    <span className="font-semibold text-[var(--foreground)] tabular-nums text-right">
+                      {detailsFile.modifiedTime ? new Date(detailsFile.modifiedTime).toLocaleString() : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-4 py-3 gap-4">
+                    <span className="text-[var(--color-muted-val)] font-medium">Storage</span>
+                    <span className="font-semibold text-[var(--foreground)] text-right">
+                      {detailsFile.storageProvider === 'b2' ? 'Backblaze B2' : 'Google Drive'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-4 py-3 gap-4">
+                    <span className="text-[var(--color-muted-val)] font-medium">Favorite</span>
+                    <span className="font-semibold text-[var(--foreground)] text-right">
+                      {starredIds.has(detailsFile.id) ? '⭐ Starred' : 'No'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailsFile;
+                      setDetailsFile(null);
+                      handleItemClick(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-white/10 text-[var(--foreground)] hover:bg-slate-200 dark:hover:bg-white/15 transition-colors cursor-pointer"
+                  >
+                    {isFolder(detailsFile) ? <Folder className="w-4 h-4 text-amber-400" /> : <Eye className="w-4 h-4 text-purple-400" />}
+                    <span>{isFolder(detailsFile) ? 'Open' : 'View'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailsFile;
+                      setDetailsFile(null);
+                      handleDownload(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-sky-600 hover:bg-sky-500 !text-white transition-colors cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download</span>
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
           )}
         </AnimatePresence>
 

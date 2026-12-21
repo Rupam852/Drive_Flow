@@ -13,6 +13,7 @@ const FileMetadata_1 = require("../models/FileMetadata");
 const StorageConfig_1 = require("../models/StorageConfig");
 const ActivityLog_1 = require("../models/ActivityLog");
 const User_1 = require("../models/User");
+const frontendUrl_1 = require("../utils/frontendUrl");
 const logger_1 = require("../utils/logger");
 const mongoose_1 = __importDefault(require("mongoose"));
 const mailer_1 = require("../utils/mailer");
@@ -1421,7 +1422,7 @@ const updateUserStatus = async (req, res) => {
         // Trigger email notification asynchronously so it doesn't block the API response
         (async () => {
             try {
-                const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+                const frontendUrl = (0, frontendUrl_1.getFrontendUrl)(req);
                 if (status === 'approved') {
                     const approvedHtml = (0, mailer_1.buildDriveFlowEmailHtml)({
                         title: 'Account Approved',

@@ -3,6 +3,7 @@ import { User } from '../models/User';
 import { DeviceSession } from '../models/DeviceSession';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { getInactivityTimeoutMs } from '../utils/deviceSession';
+import { getFrontendUrl } from '../utils/frontendUrl';
 import { sendCustomEmail, buildDriveFlowEmailHtml, cleanEmailSubject } from '../utils/mailer';
 import { logActivity } from '../utils/logger';
 
@@ -31,7 +32,7 @@ export const approveUser = async (req: Request, res: Response) => {
       // Dispatch welcome activation email asynchronously
       (async () => {
         try {
-          const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+          const frontendUrl = getFrontendUrl(req);
           const approvedHtml = buildDriveFlowEmailHtml({
             title: 'Account Approved',
             userName: user.name,
@@ -196,7 +197,7 @@ export const sendNotification = async (req: Request, res: Response) => {
     const sanitizedSubject = cleanEmailSubject(subject.trim());
     const cleanMessage = message.trim();
     const cleanLink = link && typeof link === 'string' && link.trim().startsWith('http') ? link.trim() : null;
-    const frontendUrl = process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app';
+    const frontendUrl = getFrontendUrl(req);
 
     // Route direct APK downloads through official web app to prevent spam/phishing flags
     let buttonUrl: string | undefined = undefined;

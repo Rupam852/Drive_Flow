@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { LayoutDashboard, FolderOpen, LogOut, Menu, X, HardDrive, User as UserIcon, Smartphone, RefreshCw, Bell, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
-import { useInactivityTimeout } from '@/hooks/useInactivityTimeout';
+import { useInactivityTimeout, useSessionHeartbeat } from '@/hooks/useInactivityTimeout';
 import CloudLogo from '@/components/CloudLogo';
 import AndroidAppModal from '@/components/AndroidAppModal';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -172,6 +172,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
   };
 
   useInactivityTimeout('user', handleLogout);
+  useSessionHeartbeat('user');
 
   // Sync user preferences (Mobile Dock, Stay Logged In, Liquid Glass Theme) across Web & App
   useEffect(() => {

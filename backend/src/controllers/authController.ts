@@ -10,6 +10,7 @@ import { sendOtpEmail, sendCustomEmail, buildDriveFlowEmailHtml, cleanEmailSubje
 import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { createOrUpdateDeviceSession } from '../utils/deviceSession';
+import { getFrontendUrl } from '../utils/frontendUrl';
 import { DeviceSession } from '../models/DeviceSession';
 import { AuthRequest } from '../middleware/authMiddleware';
 
@@ -183,7 +184,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
             </div>
           `,
           buttonText: 'Open Admin Dashboard',
-          buttonUrl: `${process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app'}/login`,
+          buttonUrl: `${getFrontendUrl(req)}/login`,
           noticeText: 'DriveFlow Admin System Notification',
         });
         await sendCustomEmail(adminEmail, 'DriveFlow: New user pending approval', adminHtml);
@@ -601,7 +602,7 @@ export const googleAuth = async (req: Request, res: Response) => {
           </div>
         `,
         buttonText: 'Open Admin Dashboard',
-        buttonUrl: `${process.env.FRONTEND_URL || 'https://driveflowrupam.vercel.app'}/login`,
+        buttonUrl: `${getFrontendUrl(req)}/login`,
         noticeText: 'DriveFlow Admin System Notification',
       });
       sendCustomEmail(adminEmail, 'DriveFlow: New user pending approval', adminHtml).catch(console.error);

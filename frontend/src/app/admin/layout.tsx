@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
-import { useInactivityTimeout } from '@/hooks/useInactivityTimeout';
+import { useInactivityTimeout, useSessionHeartbeat } from '@/hooks/useInactivityTimeout';
 import CloudLogo from '@/components/CloudLogo';
 import AndroidAppModal from '@/components/AndroidAppModal';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -147,6 +147,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   };
 
   useInactivityTimeout('admin', handleLogout);
+  useSessionHeartbeat('admin');
 
   // Sync admin preferences (Mobile Dock, Stay Logged In, Liquid Glass Theme) across Web & App
   useEffect(() => {

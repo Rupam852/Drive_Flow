@@ -63,8 +63,9 @@ const protect = async (req, res, next) => {
                         return res.status(401).json({ message: 'Session expired due to inactivity' });
                     }
                 }
-                // Throttled lastActiveAt update (at most once per minute)
-                if (Date.now() - new Date(session.lastActiveAt).getTime() > 60 * 1000) {
+                // Throttled lastActiveAt update (skip passive /api/auth/session heartbeat so idle timeout stays accurate)
+                const isPassiveHeartbeat = req.originalUrl?.includes('/api/auth/session');
+                if (!isPassiveHeartbeat && Date.now() - new Date(session.lastActiveAt).getTime() > 60 * 1000) {
                     session.lastActiveAt = new Date();
                     session.save().catch(() => { });
                 }
