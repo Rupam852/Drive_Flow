@@ -1,5 +1,8 @@
 import { Request, Response } from 'express';
 import { User } from '../models/User';
+import { DeviceSession } from '../models/DeviceSession';
+import { AuthRequest } from '../middleware/authMiddleware';
+import { getInactivityTimeoutMs } from '../utils/deviceSession';
 import { sendCustomEmail, buildDriveFlowEmailHtml, cleanEmailSubject } from '../utils/mailer';
 import { logActivity } from '../utils/logger';
 
@@ -345,6 +348,111 @@ export const updatePreferences = async (req: Request, res: Response) => {
     }
 
     res.json(normalizePreferences(updated.preferences));
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
+// @desc    List active logged-in devices/sessions for the authenticated user
+// @route   GET /api/users/sessions
+// @access  Private
+export const getSessions = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?._id;
+    if (!userId) {
+      res.status(401).json({ message: 'Not authorized' });
+      return;
+    }
+
+    const keepLoggedIn = Boolean(req.user?.preferences?.keepLoggedIn);
+
+    // If Stay Logged In is OFF, purge expired inactive website sessions (Android App sessions never auto-expire)
+    if (!keepLoggedIn) {
+      const cutoff = new Date(Date.now() - getInactivityTimeoutMs(req.user?.role));
+      await DeviceSession.deleteMany({
+        userId,
+        platform: 'web',
+        lastActiveAt: { $lt: cutoff },
+      }).catch(() => {});
+    }
+
+    const sessions = await DeviceSession.find({ userId })
+      .sort({ lastActiveAt: -1 })
+      .lean();
+
+    res.json({
+      keepLoggedIn,
+      currentSessionId: req.sessionId || null,
+      sessions: sessions.map((s) => ({
+        id: s._id.toString(),
+        deviceId: s.deviceId,
+        deviceName: s.deviceName,
+        platform: s.platform,
+        browser: s.browser || '',
+        os: s.os || '',
+        ipAddress: s.ipAddress || '',
+        lastActiveAt: s.lastActiveAt,
+        createdAt: s.createdAt,
+        isCurrent: Boolean(req.sessionId && s._id.toString() === req.sessionId),
+      })),
+    });
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
+// @desc    Logout a specific device session (Website or Android App)
+// @route   DELETE /api/users/sessions/:sessionId
+// @access  Private
+export const revokeSession = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?._id;
+    if (!userId) {
+      res.status(401).json({ message: 'Not authorized' });
+      return;
+    }
+
+    const { sessionId } = req.params;
+    const deleted = await DeviceSession.findOneAndDelete({
+      _id: sessionId,
+      userId,
+    });
+
+    if (!deleted) {
+      res.status(404).json({ message: 'Device session not found' });
+      return;
+    }
+
+    res.json({
+      message: `${deleted.deviceName} logged out successfully`,
+      loggedOutCurrent: Boolean(req.sessionId && deleted._id.toString() === req.sessionId),
+    });
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
+// @desc    Logout all other device sessions except the current one
+// @route   DELETE /api/users/sessions
+// @access  Private
+export const revokeOtherSessions = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?._id;
+    if (!userId) {
+      res.status(401).json({ message: 'Not authorized' });
+      return;
+    }
+
+    const filter: any = { userId };
+    if (req.sessionId) {
+      filter._id = { $ne: req.sessionId };
+    }
+
+    const result = await DeviceSession.deleteMany(filter);
+    res.json({
+      message: `Logged out ${result.deletedCount || 0} other device(s)`,
+      deletedCount: result.deletedCount || 0,
+    });
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
   }

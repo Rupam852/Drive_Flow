@@ -9,9 +9,12 @@ import { ActivityLog } from '../models/ActivityLog';
 import { sendOtpEmail, sendCustomEmail, buildDriveFlowEmailHtml, cleanEmailSubject, sendPasswordChangeOtpEmail } from '../utils/mailer';
 import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
+import { createOrUpdateDeviceSession } from '../utils/deviceSession';
+import { DeviceSession } from '../models/DeviceSession';
+import { AuthRequest } from '../middleware/authMiddleware';
 
-const generateToken = (id: string, role: string) => {
-  return jwt.sign({ id, role }, process.env.JWT_SECRET as string, {
+const generateToken = (id: string, role: string, sid?: string) => {
+  return jwt.sign(sid ? { id, role, sid } : { id, role }, process.env.JWT_SECRET as string, {
     expiresIn: '30d',
   });
 };
@@ -93,6 +96,7 @@ export const loginUser = async (req: Request, res: Response) => {
 
 
       await logActivity(user._id as any, 'login', `User logged in: ${user.name}`);
+      const sid = await createOrUpdateDeviceSession((user._id as any).toString(), req).catch(() => undefined);
 
       res.json({
         _id: user._id,
@@ -101,7 +105,7 @@ export const loginUser = async (req: Request, res: Response) => {
         role: user.role,
         status: user.status,
         profilePic: user.profilePic,
-        token: generateToken((user._id as any).toString(), user.role),
+        token: generateToken((user._id as any).toString(), user.role, sid),
       });
     } else {
       res.status(401).json({ message: 'Invalid email or password' });
@@ -527,6 +531,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       }
 
       await logActivity(user._id.toString(), 'login', `User logged in via Google: ${user.name}`);
+      const sid = await createOrUpdateDeviceSession(user._id.toString(), req).catch(() => undefined);
 
       res.status(200).json({
         _id: user._id,
@@ -535,7 +540,7 @@ export const googleAuth = async (req: Request, res: Response) => {
         role: user.role,
         status: user.status,
         profilePic: user.profilePic,
-        token: generateToken(user._id.toString(), user.role),
+        token: generateToken(user._id.toString(), user.role, sid),
       });
     } else {
       // User does not exist
@@ -608,6 +613,20 @@ export const googleAuth = async (req: Request, res: Response) => {
         message: 'Registration successful. Please wait for admin approval.',
       });
     }
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
+// @desc    Logout current device session
+// @route   POST /api/auth/logout
+// @access  Private
+export const logoutSession = async (req: AuthRequest, res: Response) => {
+  try {
+    if (req.sessionId) {
+      await DeviceSession.findByIdAndDelete(req.sessionId).catch(() => {});
+    }
+    res.json({ message: 'Logged out successfully' });
   } catch (error) {
     res.status(500).json({ message: (error as Error).message });
   }

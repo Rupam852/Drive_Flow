@@ -1,5 +1,5 @@
 import express from 'express';
-import { getUsers, approveUser, rejectUser, pendingUser, deleteUser, sendNotification, getPreferences, updatePreferences } from '../controllers/userController';
+import { getUsers, approveUser, rejectUser, pendingUser, deleteUser, sendNotification, getPreferences, updatePreferences, getSessions, revokeSession, revokeOtherSessions } from '../controllers/userController';
 import { protect, admin } from '../middleware/authMiddleware';
 
 const router = express.Router();
@@ -8,6 +8,11 @@ const router = express.Router();
 router.get('/preferences', protect, getPreferences);
 router.put('/preferences', protect, updatePreferences);
 router.patch('/preferences', protect, updatePreferences);
+
+// Logged-in device sessions (available to any logged-in user)
+router.get('/sessions', protect, getSessions);
+router.delete('/sessions', protect, revokeOtherSessions);
+router.delete('/sessions/:sessionId', protect, revokeSession);
 
 router.get('/', protect, admin, getUsers);
 router.post('/notify', protect, admin, sendNotification);

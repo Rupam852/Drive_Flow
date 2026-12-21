@@ -6,6 +6,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.approved = exports.admin = exports.protect = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const User_1 = require("../models/User");
+const DeviceSession_1 = require("../models/DeviceSession");
+const deviceSession_1 = require("../utils/deviceSession");
 const protect = async (req, res, next) => {
     let token;
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
@@ -45,6 +47,28 @@ const protect = async (req, res, next) => {
             const user = await User_1.User.findById(decoded.id).select('-passwordHash');
             if (!user) {
                 return res.status(401).json({ message: 'Not authorized, user not found' });
+            }
+            // Enforce per-device session validity if token carries a session id (sid)
+            if (decoded.sid && decoded.purpose !== 'download') {
+                const session = await DeviceSession_1.DeviceSession.findById(decoded.sid);
+                if (!session || session.userId.toString() !== user._id.toString()) {
+                    return res.status(401).json({ message: 'Session expired or logged out' });
+                }
+                // Website sessions auto-logout after inactivity when Stay Logged In is OFF;
+                // Android App sessions stay logged in until manually logged out.
+                if (session.platform === 'web' && !user.preferences?.keepLoggedIn) {
+                    const timeoutMs = (0, deviceSession_1.getInactivityTimeoutMs)(user.role);
+                    if (Date.now() - new Date(session.lastActiveAt).getTime() > timeoutMs) {
+                        await DeviceSession_1.DeviceSession.findByIdAndDelete(session._id).catch(() => { });
+                        return res.status(401).json({ message: 'Session expired due to inactivity' });
+                    }
+                }
+                // Throttled lastActiveAt update (at most once per minute)
+                if (Date.now() - new Date(session.lastActiveAt).getTime() > 60 * 1000) {
+                    session.lastActiveAt = new Date();
+                    session.save().catch(() => { });
+                }
+                req.sessionId = session._id.toString();
             }
             req.user = user;
             return next();

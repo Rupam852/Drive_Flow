@@ -1,9 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { User, IUser } from '../models/User';
+import { DeviceSession } from '../models/DeviceSession';
+import { getInactivityTimeoutMs } from '../utils/deviceSession';
 
 export interface AuthRequest extends Request {
   user?: IUser;
+  sessionId?: string;
 }
 
 export const protect = async (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -49,6 +52,33 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
       if (!user) {
         return res.status(401).json({ message: 'Not authorized, user not found' });
       }
+
+      // Enforce per-device session validity if token carries a session id (sid)
+      if (decoded.sid && decoded.purpose !== 'download') {
+        const session = await DeviceSession.findById(decoded.sid);
+        if (!session || session.userId.toString() !== user._id.toString()) {
+          return res.status(401).json({ message: 'Session expired or logged out' });
+        }
+
+        // Website sessions auto-logout after inactivity when Stay Logged In is OFF;
+        // Android App sessions stay logged in until manually logged out.
+        if (session.platform === 'web' && !user.preferences?.keepLoggedIn) {
+          const timeoutMs = getInactivityTimeoutMs(user.role);
+          if (Date.now() - new Date(session.lastActiveAt).getTime() > timeoutMs) {
+            await DeviceSession.findByIdAndDelete(session._id).catch(() => {});
+            return res.status(401).json({ message: 'Session expired due to inactivity' });
+          }
+        }
+
+        // Throttled lastActiveAt update (at most once per minute)
+        if (Date.now() - new Date(session.lastActiveAt).getTime() > 60 * 1000) {
+          session.lastActiveAt = new Date();
+          session.save().catch(() => {});
+        }
+
+        req.sessionId = session._id.toString();
+      }
+
       req.user = user as IUser;
       return next();
     } catch (dbError) {

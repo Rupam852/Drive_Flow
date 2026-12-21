@@ -15,6 +15,7 @@ import AndroidAppModal from '@/components/AndroidAppModal';
 import ThemeToggle from '@/components/ThemeToggle';
 import AppUpdaterModal from '@/components/AppUpdaterModal';
 import { useAppUpdater } from '@/hooks/useAppUpdater';
+import api from '@/lib/api';
 import {
   UserPreferences,
   getStoredPreferences,
@@ -131,6 +132,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (isLoggingOut) return;
     if (isExpired === true) setIsSessionExpired(true);
     setIsLoggingOut(true);
+    api.post('/auth/logout').catch(() => {});
     setTimeout(() => {
       localStorage.removeItem('token_admin');
       localStorage.removeItem('lastActiveTime_admin');

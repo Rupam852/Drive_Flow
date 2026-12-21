@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { AuthRequest } from '../middleware/authMiddleware';
 export declare const registerUser: (req: Request, res: Response) => Promise<void>;
 export declare const loginUser: (req: Request, res: Response) => Promise<void>;
 export declare const verifyEmail: (req: Request, res: Response) => Promise<void>;
@@ -10,3 +11,4 @@ export declare const updateProfile: (req: Request, res: Response) => Promise<voi
 export declare const sendPasswordOtp: (req: Request, res: Response) => Promise<void>;
 export declare const verifyPasswordOtp: (req: Request, res: Response) => Promise<void>;
 export declare const googleAuth: (req: Request, res: Response) => Promise<void>;
+export declare const logoutSession: (req: AuthRequest, res: Response) => Promise<void>;

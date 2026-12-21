@@ -6,6 +6,7 @@ import { Eye, EyeOff, Lock, Mail, AlertCircle, Loader2, Smartphone, Download, Sh
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
+import { getDeviceMetadata } from '@/lib/deviceInfo';
 import LoadingScreen from '@/components/LoadingScreen';
 import ThemeToggle from '@/components/ThemeToggle';
 import { isSessionExpired, clearExpiredSession } from '@/hooks/useInactivityTimeout';
@@ -171,7 +172,7 @@ export default function LoginPage() {
     setError('');
     setIsSubmitting(true);
     try {
-      const res = await api.post('/auth/google', { idToken, action: 'login' });
+      const res = await api.post('/auth/google', { idToken, action: 'login', ...getDeviceMetadata() });
       const userData = res.data;
 
       if (userData.status === 'pending') {
@@ -230,7 +231,7 @@ export default function LoginPage() {
     setIsSubmitting(true);
     
     try {
-      const res = await api.post('/auth/login', { email, password });
+      const res = await api.post('/auth/login', { email, password, ...getDeviceMetadata() });
       const userData = res.data;
       
       localStorage.setItem('token', userData.token);

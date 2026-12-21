@@ -9,7 +9,8 @@ import {
   updateProfile,
   sendPasswordOtp,
   verifyPasswordOtp,
-  googleAuth
+  googleAuth,
+  logoutSession
 } from '../controllers/authController';
 import { forgotPassword, resetPassword } from '../controllers/passwordController';
 import { protect } from '../middleware/authMiddleware';
@@ -21,6 +22,7 @@ router.get('/app-version', getAppVersion);
 router.post('/register', registerUser);
 router.post('/login', loginUser);
 router.post('/google', googleAuth);
+router.post('/logout', protect, logoutSession);
 router.post('/verify-email', verifyEmail);
 router.post('/resend-otp', resendOtp);
 router.post('/forgot-password', forgotPassword);

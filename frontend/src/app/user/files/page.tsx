@@ -58,6 +58,27 @@ export default function UserFilesPage() {
   const [files, setFiles] = useState<DriveFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [path, setPath] = useState<{ id: string; name: string }[]>([{ id: ROOT_ID, name: 'Root' }]);
+  const [pathReady, setPathReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('driveflow_user_files_path');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.id === ROOT_ID) {
+          setPath(parsed);
+        }
+      }
+    } catch {}
+    setPathReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!pathReady) return;
+    try {
+      sessionStorage.setItem('driveflow_user_files_path', JSON.stringify(path));
+    } catch {}
+  }, [path, pathReady]);
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [previewToken, setPreviewToken] = useState<string>('');
   const [previewVersion, setPreviewVersion] = useState<number>(0);
@@ -249,6 +270,7 @@ export default function UserFilesPage() {
   };
 
   useEffect(() => {
+    if (!pathReady) return;
     if (!searchQuery) {
       loadFiles(currentFolder.id);
     } else {
@@ -262,7 +284,7 @@ export default function UserFilesPage() {
       }, 400);
       return () => clearTimeout(timer);
     }
-  }, [searchQuery, currentFolder.id]);
+  }, [searchQuery, currentFolder.id, pathReady]);
 
   // Push a sentinel history entry whenever a modal opens, so back gesture closes it
   useEffect(() => {
@@ -273,11 +295,9 @@ export default function UserFilesPage() {
   }, [previewFile, showDownloadModal, showMoveModal]);
 
   useEffect(() => {
-    if (!searchQuery) {
-      loadFiles(currentFolder.id);
-    }
+    if (!pathReady) return;
     fetchStats();
-  }, [currentFolder.id, searchQuery]);
+  }, [currentFolder.id, searchQuery, pathReady]);
 
   // Auto-reload files and stats upon network reconnect
   useEffect(() => {

@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.googleAuth = exports.verifyPasswordOtp = exports.sendPasswordOtp = exports.updateProfile = exports.getProfile = exports.getAppVersion = exports.seedAdmin = exports.resendOtp = exports.verifyEmail = exports.loginUser = exports.registerUser = void 0;
+exports.logoutSession = exports.googleAuth = exports.verifyPasswordOtp = exports.sendPasswordOtp = exports.updateProfile = exports.getProfile = exports.getAppVersion = exports.seedAdmin = exports.resendOtp = exports.verifyEmail = exports.loginUser = exports.registerUser = void 0;
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const fs_1 = __importDefault(require("fs"));
@@ -13,8 +13,10 @@ const logger_1 = require("../utils/logger");
 const mailer_1 = require("../utils/mailer");
 const crypto_1 = __importDefault(require("crypto"));
 const google_auth_library_1 = require("google-auth-library");
-const generateToken = (id, role) => {
-    return jsonwebtoken_1.default.sign({ id, role }, process.env.JWT_SECRET, {
+const deviceSession_1 = require("../utils/deviceSession");
+const DeviceSession_1 = require("../models/DeviceSession");
+const generateToken = (id, role, sid) => {
+    return jsonwebtoken_1.default.sign(sid ? { id, role, sid } : { id, role }, process.env.JWT_SECRET, {
         expiresIn: '30d',
     });
 };
@@ -86,6 +88,7 @@ const loginUser = async (req, res) => {
                 return;
             }
             await (0, logger_1.logActivity)(user._id, 'login', `User logged in: ${user.name}`);
+            const sid = await (0, deviceSession_1.createOrUpdateDeviceSession)(user._id.toString(), req).catch(() => undefined);
             res.json({
                 _id: user._id,
                 name: user.name,
@@ -93,7 +96,7 @@ const loginUser = async (req, res) => {
                 role: user.role,
                 status: user.status,
                 profilePic: user.profilePic,
-                token: generateToken(user._id.toString(), user.role),
+                token: generateToken(user._id.toString(), user.role, sid),
             });
         }
         else {
@@ -487,6 +490,7 @@ const googleAuth = async (req, res) => {
                 return;
             }
             await (0, logger_1.logActivity)(user._id.toString(), 'login', `User logged in via Google: ${user.name}`);
+            const sid = await (0, deviceSession_1.createOrUpdateDeviceSession)(user._id.toString(), req).catch(() => undefined);
             res.status(200).json({
                 _id: user._id,
                 name: user.name,
@@ -494,7 +498,7 @@ const googleAuth = async (req, res) => {
                 role: user.role,
                 status: user.status,
                 profilePic: user.profilePic,
-                token: generateToken(user._id.toString(), user.role),
+                token: generateToken(user._id.toString(), user.role, sid),
             });
         }
         else {
@@ -568,4 +572,19 @@ const googleAuth = async (req, res) => {
     }
 };
 exports.googleAuth = googleAuth;
+// @desc    Logout current device session
+// @route   POST /api/auth/logout
+// @access  Private
+const logoutSession = async (req, res) => {
+    try {
+        if (req.sessionId) {
+            await DeviceSession_1.DeviceSession.findByIdAndDelete(req.sessionId).catch(() => { });
+        }
+        res.json({ message: 'Logged out successfully' });
+    }
+    catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+exports.logoutSession = logoutSession;
 //# sourceMappingURL=authController.js.map
