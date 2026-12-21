@@ -1145,10 +1145,14 @@ const getActivityLogs = async (req, res) => {
     }
 };
 exports.getActivityLogs = getActivityLogs;
-// @desc  Get user activity logs
+// @desc  Get user activity logs (last 24 hours only; admin logs stay up to 100 entries)
 const getUserActivityLogs = async (req, res) => {
     try {
-        const logs = await ActivityLog_1.ActivityLog.find({ user: req.user?._id })
+        const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const logs = await ActivityLog_1.ActivityLog.find({
+            user: req.user?._id,
+            timestamp: { $gte: twentyFourHoursAgo },
+        })
             .sort({ timestamp: -1 })
             .limit(50);
         res.json(logs);
