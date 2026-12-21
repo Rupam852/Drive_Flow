@@ -63,8 +63,8 @@ export function buildDriveFlowEmailHtml({
     : 'DriveFlow Team';
 
   const subtitle = cleanSender !== 'DriveFlow' && cleanSender !== 'DriveFlow Team'
-    ? `Message from ${cleanSender}`
-    : 'Official System Notification';
+    ? `From ${cleanSender}`
+    : 'Cloud Workspace';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -73,57 +73,70 @@ export function buildDriveFlowEmailHtml({
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${title}</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f1f5f9; padding: 32px 12px;">
+<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; padding: 36px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" style="max-width: 540px; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);" cellspacing="0" cellpadding="0">
-          <!-- Gradient Header -->
+        <table role="presentation" width="100%" style="max-width: 560px; background-color: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);" cellspacing="0" cellpadding="0">
+          <!-- Top Accent Line -->
           <tr>
-            <td style="padding: 26px 32px 22px; text-align: center; background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);">
-              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">DriveFlow</h1>
-              <p style="margin: 5px 0 0; color: #e0e7ff; font-size: 13px; font-weight: 500;">${subtitle}</p>
+            <td style="height: 4px; background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 100%); font-size: 0; line-height: 0;">&nbsp;</td>
+          </tr>
+
+          <!-- Clean SaaS Brand Header -->
+          <tr>
+            <td style="padding: 24px 36px 18px; border-bottom: 1px solid #f1f5f9;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="left" style="vertical-align: middle;">
+                    <span style="display: inline-block; width: 10px; height: 10px; border-radius: 999px; background-color: #6366f1; margin-right: 8px; vertical-align: middle;"></span>
+                    <span style="font-size: 18px; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; vertical-align: middle;">DriveFlow</span>
+                  </td>
+                  <td align="right" style="vertical-align: middle;">
+                    <span style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600;">${subtitle}</span>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
-          
+
           <!-- Body Content -->
           <tr>
-            <td style="padding: 30px 32px 24px; color: #1e293b;">
-              <h2 style="margin: 0 0 14px; font-size: 18px; font-weight: 700; color: #0f172a; line-height: 26px;">${title}</h2>
-              <p style="margin: 0 0 16px; font-size: 14px; line-height: 22px; color: #475569;">
-                Hello ${userName || 'User'},
+            <td style="padding: 32px 36px 28px; color: #1e293b;">
+              <h1 style="margin: 0 0 14px; font-size: 20px; font-weight: 700; color: #0f172a; line-height: 28px; letter-spacing: -0.02em;">${title}</h1>
+              <p style="margin: 0 0 18px; font-size: 14px; line-height: 22px; color: #475569;">
+                Hi ${userName || 'there'},
               </p>
-              
-              <div style="font-size: 14px; line-height: 24px; color: #334155; margin: 18px 0;">
+
+              <div style="font-size: 14px; line-height: 24px; color: #334155; margin: 0 0 20px;">
                 ${messageHtml}
               </div>
 
               ${buttonText && buttonUrl ? `
-                <div style="text-align: center; margin: 28px 0 16px;">
-                  <a href="${buttonUrl}" target="_blank" rel="noopener noreferrer" style="background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%); color: #ffffff; text-decoration: none; padding: 13px 30px; border-radius: 10px; font-size: 14px; font-weight: 600; display: inline-block; box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);">
+                <div style="margin: 26px 0 18px;">
+                  <a href="${buttonUrl}" target="_blank" rel="noopener noreferrer" style="background-color: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 14px; font-weight: 600; display: inline-block;">
                     ${buttonText} &rarr;
                   </a>
                 </div>
               ` : ''}
 
               ${noticeText ? `
-                <div style="margin: 22px 0 0; padding: 12px 16px; border-radius: 8px; background-color: #f8fafc; border: 1px solid #e2e8f0; font-size: 12px; line-height: 18px; color: #64748b;">
+                <div style="margin: 24px 0 0; padding: 12px 16px; border-radius: 10px; background-color: #f8fafc; border: 1px solid #e2e8f0; font-size: 12px; line-height: 19px; color: #64748b;">
                   ${noticeText}
                 </div>
               ` : ''}
 
-              <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #f1f5f9; font-size: 13px; color: #64748b;">
-                <p style="margin: 0 0 2px; font-weight: 600; color: #334155;">Regards,</p>
-                <p style="margin: 0; font-weight: 700; color: #0f172a;">${cleanSender}</p>
+              <div style="margin-top: 28px; padding-top: 18px; border-top: 1px solid #f1f5f9; font-size: 13px; color: #64748b;">
+                <p style="margin: 0 0 2px;">Best regards,</p>
+                <p style="margin: 0; font-weight: 600; color: #0f172a;">${cleanSender}</p>
               </div>
             </td>
           </tr>
 
-          <!-- Footer -->
+          <!-- Minimal Footer -->
           <tr>
-            <td style="padding: 18px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center; font-size: 11px; line-height: 18px; color: #94a3b8;">
-              <p style="margin: 0 0 4px; font-weight: 500;">&copy; ${new Date().getFullYear()} DriveFlow Operations. All rights reserved.</p>
-              <p style="margin: 0;">This official transactional notification was sent to your registered account.</p>
+            <td style="padding: 16px 36px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center; font-size: 11px; line-height: 18px; color: #94a3b8;">
+              <p style="margin: 0;">&copy; ${new Date().getFullYear()} DriveFlow &bull; Automated Workspace Notification</p>
             </td>
           </tr>
         </table>
@@ -279,42 +292,50 @@ export const sendOtpEmail = async (to: string, otp: string) => {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DriveFlow Verification</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; padding: 30px 15px;">
+<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; padding: 36px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" style="max-width: 520px; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);" cellspacing="0" cellpadding="0">
+        <table role="presentation" width="100%" style="max-width: 560px; background-color: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);" cellspacing="0" cellpadding="0">
           <tr>
-            <td style="padding: 26px 32px 20px; text-align: center; background: linear-gradient(135deg, #7c3aed 0%, #6366f1 100%);">
-              <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 700; letter-spacing: -0.5px;">DriveFlow</h1>
-              <p style="margin: 4px 0 0; color: #e9d5ff; font-size: 13px; font-weight: 500;">Secure Cloud Storage</p>
+            <td style="height: 4px; background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 100%); font-size: 0; line-height: 0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding: 24px 36px 18px; border-bottom: 1px solid #f1f5f9;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="left" style="vertical-align: middle;">
+                    <span style="display: inline-block; width: 10px; height: 10px; border-radius: 999px; background-color: #6366f1; margin-right: 8px; vertical-align: middle;"></span>
+                    <span style="font-size: 18px; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; vertical-align: middle;">DriveFlow</span>
+                  </td>
+                  <td align="right" style="vertical-align: middle;">
+                    <span style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #eef2ff; color: #4f46e5; font-size: 11px; font-weight: 600;">Security Code</span>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>
-            <td style="padding: 32px 32px 24px; color: #1e293b;">
-              <h2 style="margin: 0 0 12px; font-size: 18px; font-weight: 700; color: #0f172a;">Account Verification</h2>
-              <p style="margin: 0 0 20px; font-size: 14px; line-height: 22px; color: #475569;">
-                Hello, please use the following one-time verification code (OTP) to complete your verification. This code is valid for <strong>10 minutes</strong>.
+            <td style="padding: 32px 36px 28px; color: #1e293b;">
+              <h1 style="margin: 0 0 12px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">Verify your account</h1>
+              <p style="margin: 0 0 22px; font-size: 14px; line-height: 22px; color: #475569;">
+                Enter the one-time verification code below to continue. For your security, this code expires in <strong>10 minutes</strong>.
               </p>
-              
-              <div style="background-color: #f5f3ff; border: 1.5px dashed #a855f7; border-radius: 12px; padding: 18px; text-align: center; margin: 24px 0;">
-                <span style="font-family: 'Courier New', Courier, monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #7c3aed; display: inline-block;">
+
+              <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; text-align: center; margin: 0 0 22px;">
+                <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 32px; font-weight: 800; letter-spacing: 10px; color: #0f172a; display: inline-block;">
                   ${otp}
                 </span>
               </div>
 
-              <p style="margin: 0 0 10px; font-size: 13px; line-height: 20px; color: #64748b;">
-                <strong>Security Reminder:</strong> DriveFlow will never ask for your code via chat or phone. Never share this code with anyone.
-              </p>
-              <p style="margin: 0; font-size: 12px; line-height: 18px; color: #94a3b8;">
-                If you did not request this verification code, your account is safe and you can safely disregard this email.
-              </p>
+              <div style="padding: 12px 16px; border-radius: 10px; background-color: #f8fafc; border: 1px solid #e2e8f0; font-size: 12px; line-height: 19px; color: #64748b;">
+                Never share this code with anyone. If you didn&rsquo;t request it, you can safely ignore this email.
+              </div>
             </td>
           </tr>
           <tr>
-            <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center; font-size: 11px; line-height: 16px; color: #94a3b8;">
-              <p style="margin: 0 0 4px;">&copy; ${new Date().getFullYear()} DriveFlow. All rights reserved.</p>
-              <p style="margin: 0;">This automated security verification was sent to verify your identity.</p>
+            <td style="padding: 16px 36px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center; font-size: 11px; line-height: 18px; color: #94a3b8;">
+              <p style="margin: 0;">&copy; ${new Date().getFullYear()} DriveFlow &bull; Security Notification</p>
             </td>
           </tr>
         </table>

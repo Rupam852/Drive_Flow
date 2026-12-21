@@ -42,7 +42,7 @@ const userSchema = new mongoose_1.Schema({
     role: { type: String, enum: ['admin', 'user'], default: 'user' },
     status: {
         type: String,
-        enum: ['pending', 'approved', 'rejected'],
+        enum: ['pending', 'approved', 'rejected', 'suspended'],
         default: 'pending',
     },
     isEmailVerified: { type: Boolean, default: false },

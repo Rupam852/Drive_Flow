@@ -17,8 +17,8 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 const THEME_STORAGE_KEY = 'driveflow_theme';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>('dark');
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('dark');
+  const [theme, setThemeState] = useState<Theme>('light');
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('light');
   const [mounted, setMounted] = useState(false);
   const [, startTransition] = useTransition();
 
@@ -47,7 +47,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Initialize theme on mount
   useEffect(() => {
-    const savedTheme = (localStorage.getItem(THEME_STORAGE_KEY) as Theme) || 'dark';
+    const savedTheme = (localStorage.getItem(THEME_STORAGE_KEY) as Theme) || 'light';
     setThemeState(savedTheme);
 
     const initialResolved: ResolvedTheme =

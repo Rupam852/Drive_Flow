@@ -6,7 +6,7 @@ import { Eye, EyeOff, Lock, Mail, User, AlertCircle, CheckCircle2, Loader2, Shie
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
-import ThemeToggle from '@/components/ThemeToggle';
+import AuthShell from '@/components/AuthShell';
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -292,49 +292,19 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full min-w-full flex items-center justify-center p-4 bg-gradient-dynamic relative overflow-hidden">
-      {/* Theme Toggle Top Right */}
-      <div className="absolute top-4 right-4 z-50">
-        <ThemeToggle />
-      </div>
-
-      {/* Animated Aurora Glass Mesh */}
-      <motion.div
-        animate={{ x: [0, 24, 0], y: [0, -18, 0], scale: [1, 1.08, 1] }}
-        transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute top-[-12%] left-[-10%] w-[45%] h-[45%] bg-purple-600 rounded-full blur-[130px] opacity-30 pointer-events-none z-0"
-      />
-      <motion.div
-        animate={{ x: [0, -24, 0], y: [0, 20, 0], scale: [1, 1.1, 1] }}
-        transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute bottom-[-12%] right-[-10%] w-[45%] h-[45%] bg-cyan-500 rounded-full blur-[130px] opacity-20 pointer-events-none z-0"
-      />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[35%] h-[35%] bg-pink-500 rounded-full blur-[140px] opacity-15 pointer-events-none z-0" />
-
-      <motion.div 
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.2 }}
-        className="glass-card liquid-spotlight w-full max-w-[400px] p-6 sm:p-7 rounded-[1.75rem] relative z-10 shadow-2xl border border-white/10"
-      >
-        <div className="text-center mb-5">
-          <motion.div 
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 0.1 }}
-            className="w-13 h-13 bg-[var(--color-primary)] rounded-2xl mx-auto mb-3 flex items-center justify-center shadow-lg shadow-purple-500/25"
-          >
-            <User className="text-white w-6 h-6" />
-          </motion.div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Create Account</h1>
-          <p className="text-xs sm:text-sm text-[var(--color-muted)] mt-0.5">Join DriveFlow today</p>
-        </div>
+    <AuthShell>
+        {!success && !showOtp && (
+          <div className="mb-5">
+            <h1 className="text-2xl font-bold text-[var(--foreground)] tracking-tight">Create account</h1>
+            <p className="text-xs sm:text-sm text-[var(--color-muted-val)] mt-1">Get started with your DriveFlow workspace</p>
+          </div>
+        )}
 
         {error && (
           <motion.div 
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            className="bg-red-500/10 border border-red-500/40 text-red-200 px-3.5 py-2.5 rounded-xl mb-4 flex items-start gap-2.5 text-xs sm:text-sm"
+            className="bg-red-500/10 border border-red-500/40 text-red-600 dark:text-red-200 px-3.5 py-2.5 rounded-xl mb-4 flex items-start gap-2.5 text-xs sm:text-sm"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <p>{error}</p>
@@ -345,20 +315,24 @@ export default function RegisterPage() {
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="text-center py-4"
+            className="text-center py-2 space-y-4"
           >
-            <CheckCircle2 className="w-12 h-12 text-green-400 mx-auto mb-3" />
-            <h3 className="text-lg font-bold text-white mb-1.5">Registration Successful</h3>
-            <p className="text-xs text-gray-300 mb-4 leading-relaxed">Please wait for admin approval. You can contact the admin to expedite the process.</p>
-            <div className="flex flex-col gap-2.5">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-7 h-7 text-emerald-500" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-[var(--foreground)]">Registration Successful</h3>
+              <p className="text-xs sm:text-sm text-[var(--color-muted-val)] mt-1.5 leading-relaxed">Please wait for admin approval. You can contact the admin to expedite the process.</p>
+            </div>
+            <div className="flex flex-col gap-2.5 pt-1">
               <a 
                 href="mailto:rupambairagya08@gmail.com?subject=Approval Request"
-                className="w-full py-2.5 bg-[var(--color-primary)] hover:bg-blue-600 text-white rounded-xl text-xs font-bold transition-colors inline-block"
+                className="w-full py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] !text-white rounded-xl text-xs font-semibold transition-colors inline-block"
               >
                 Contact Admin
               </a>
-              <Link href="/login" className="text-gray-400 hover:text-white transition-colors text-xs py-1">
-                Back to Login
+              <Link href="/login" className="text-[var(--color-muted-val)] hover:text-[var(--foreground)] transition-colors text-xs py-1 font-medium">
+                Back to Sign In
               </Link>
             </div>
           </motion.div>
@@ -366,21 +340,23 @@ export default function RegisterPage() {
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="text-center py-3"
+            className="text-center py-2 space-y-3"
           >
-            <div className="w-12 h-12 bg-purple-500/20 rounded-full mx-auto mb-3 flex items-center justify-center">
-              <Mail className="w-6 h-6 text-purple-400" />
+            <div className="w-12 h-12 bg-purple-500/15 border border-purple-500/25 rounded-2xl mx-auto flex items-center justify-center">
+              <Mail className="w-6 h-6 text-purple-500" />
             </div>
-            <h3 className="text-lg font-bold text-white mb-1.5">Verify Your Email</h3>
-            <p className="text-gray-300 mb-2 text-xs">We've sent a 6-digit code to <b>{formData.email}</b>.</p>
-            <p className="text-yellow-400/90 mb-4 text-[11px] font-medium bg-yellow-400/10 py-1 px-2.5 rounded-lg inline-block">Check Spam folder if not found in inbox.</p>
+            <div>
+              <h3 className="text-xl font-bold text-[var(--foreground)]">Verify your email</h3>
+              <p className="text-[var(--color-muted-val)] mt-1 text-xs sm:text-sm">We&apos;ve sent a 6-digit code to <strong className="text-[var(--foreground)]">{formData.email}</strong>.</p>
+            </div>
+            <p className="text-amber-600 dark:text-amber-400 text-[11px] font-medium bg-amber-500/10 border border-amber-500/20 py-1.5 px-3 rounded-xl inline-block">Check your Spam folder if not found in Inbox.</p>
             
-            <form onSubmit={handleVerifyOtp} className="space-y-3">
+            <form onSubmit={handleVerifyOtp} className="space-y-3 pt-1">
               <input
                 type="text"
                 required
                 maxLength={6}
-                className="block w-full text-center tracking-[0.4em] text-xl py-2 bg-black/20 border border-white/10 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] transition-all font-mono"
+                className="block w-full text-center tracking-[0.4em] text-xl py-2.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-[var(--input-text)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] transition-all font-mono font-bold"
                 placeholder="------"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
@@ -390,20 +366,20 @@ export default function RegisterPage() {
                 whileTap={{ scale: 0.98 }}
                 type="submit"
                 disabled={isVerifying || otp.length !== 6}
-                className="w-full py-2.5 bg-[var(--color-primary)] hover:bg-blue-600 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-2.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] !text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
               >
                 {isVerifying ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Verify Email'}
               </motion.button>
             </form>
-            <div className="mt-4">
+            <div className="pt-1">
               <button 
                 type="button"
                 onClick={handleResendOtp} 
                 disabled={resendCooldown > 0 || isResending}
                 className={`text-xs font-medium transition-colors ${
                   resendCooldown > 0 || isResending 
-                    ? 'text-gray-500 cursor-not-allowed' 
-                    : 'text-[var(--color-primary)] hover:text-white cursor-pointer'
+                    ? 'text-[var(--color-muted-val)] opacity-60 cursor-not-allowed' 
+                    : 'text-[var(--color-primary)] hover:opacity-80 cursor-pointer'
                 }`}
               >
                 {isResending ? 'Sending...' : resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : "Didn't receive code? Resend OTP"}
@@ -413,16 +389,16 @@ export default function RegisterPage() {
         ) : (
           <form onSubmit={handleRegister} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1 ml-0.5">Full Name</label>
+              <label className="block text-xs font-semibold text-[var(--foreground)] mb-1 ml-0.5">Full Name</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                  <User className="h-4 w-4 text-gray-400" />
+                  <User className="h-4 w-4 text-[var(--color-muted-val)]" />
                 </div>
                 <input
                   type="text"
                   name="name"
                   required
-                  className="block w-full pl-10 pr-3.5 py-2.5 bg-black/25 border border-white/10 rounded-xl text-white text-xs sm:text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
+                  className="block w-full pl-10 pr-3.5 py-2.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-[var(--input-text)] text-xs sm:text-sm placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
                   placeholder="John Doe"
                   value={formData.name}
                   onChange={handleChange}
@@ -431,16 +407,16 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1 ml-0.5">Email</label>
+              <label className="block text-xs font-semibold text-[var(--foreground)] mb-1 ml-0.5">Email</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                  <Mail className="h-4 w-4 text-gray-400" />
+                  <Mail className="h-4 w-4 text-[var(--color-muted-val)]" />
                 </div>
                 <input
                   type="email"
                   name="email"
                   required
-                  className="block w-full pl-10 pr-3.5 py-2.5 bg-black/25 border border-white/10 rounded-xl text-white text-xs sm:text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
+                  className="block w-full pl-10 pr-3.5 py-2.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-[var(--input-text)] text-xs sm:text-sm placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
                   placeholder="john@example.com"
                   value={formData.email}
                   onChange={handleChange}
@@ -449,16 +425,16 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1 ml-0.5">Password</label>
+              <label className="block text-xs font-semibold text-[var(--foreground)] mb-1 ml-0.5">Password</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                  <Lock className="h-4 w-4 text-gray-400" />
+                  <Lock className="h-4 w-4 text-[var(--color-muted-val)]" />
                 </div>
                 <input
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   required
-                  className="block w-full pl-10 pr-10 py-2.5 bg-black/25 border border-white/10 rounded-xl text-white text-xs sm:text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
+                  className="block w-full pl-10 pr-10 py-2.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-[var(--input-text)] text-xs sm:text-sm placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
                   placeholder="Create a password"
                   value={formData.password}
                   onChange={handleChange}
@@ -466,27 +442,27 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-white transition-colors"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[var(--color-muted-val)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-              <p className="text-[10px] text-gray-500 mt-1 ml-0.5 flex items-center gap-1">
+              <p className="text-[10px] text-[var(--color-muted-val)] mt-1 ml-0.5 flex items-center gap-1">
                 <AlertCircle className="w-3 h-3" /> Use 6 to 9 characters for password
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1 ml-0.5">Confirm Password</label>
+              <label className="block text-xs font-semibold text-[var(--foreground)] mb-1 ml-0.5">Confirm Password</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                  <Lock className="h-4 w-4 text-gray-400" />
+                  <Lock className="h-4 w-4 text-[var(--color-muted-val)]" />
                 </div>
                 <input
                   type={showConfirmPassword ? 'text' : 'password'}
                   name="confirmPassword"
                   required
-                  className="block w-full pl-10 pr-10 py-2.5 bg-black/25 border border-white/10 rounded-xl text-white text-xs sm:text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
+                  className="block w-full pl-10 pr-10 py-2.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-[var(--input-text)] text-xs sm:text-sm placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
                   placeholder="Confirm password"
                   value={formData.confirmPassword}
                   onChange={handleChange}
@@ -494,7 +470,7 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-white transition-colors"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[var(--color-muted-val)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
                 >
                   {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -506,7 +482,7 @@ export default function RegisterPage() {
               whileTap={{ scale: 0.98 }}
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-2.5 sm:py-3 px-4 mt-4 bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 active:scale-95"
+              className="w-full py-2.5 sm:py-3 px-4 mt-4 bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] !text-white rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 active:scale-95 cursor-pointer"
             >
               {isSubmitting ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Register'}
             </motion.button>
@@ -516,9 +492,9 @@ export default function RegisterPage() {
         {!success && !showOtp && (
           <>
             <div className="relative flex py-1 items-center justify-center my-2.5">
-              <div className="flex-grow border-t border-white/10"></div>
-              <span className="flex-shrink mx-3 text-gray-500 text-xs">or</span>
-              <div className="flex-grow border-t border-white/10"></div>
+              <div className="flex-grow border-t border-[var(--color-border-val)]"></div>
+              <span className="flex-shrink mx-3 text-[var(--color-muted-val)] text-xs">or</span>
+              <div className="flex-grow border-t border-[var(--color-border-val)]"></div>
             </div>
 
             {isNativeApp ? (
@@ -556,27 +532,26 @@ export default function RegisterPage() {
                   />
                 </div>
                 {isAdblocked ? (
-                  <div className="mt-2.5 w-full p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] text-center flex items-center justify-center gap-2 leading-tight">
+                  <div className="mt-2.5 w-full p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-200 text-[11px] text-center flex items-center justify-center gap-2 leading-tight">
                     <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400" />
                     <span>Brave Shield / Adblocker is blocking Google Login. Please disable it or use Email & Password.</span>
                   </div>
                 ) : (
-                  <p className="text-[10px] text-gray-500 mt-1.5 text-center max-w-[300px]">
+                  <p className="text-[10px] text-[var(--color-muted-val)] mt-1.5 text-center max-w-[300px]">
                     If the Google login window does not open, please disable Brave Shield / Adblocker and refresh.
                   </p>
                 )}
               </div>
             )}
 
-            <p className="mt-4 text-center text-xs sm:text-sm text-gray-400">
+            <p className="mt-4 text-center text-xs sm:text-sm text-[var(--color-muted-val)]">
               Already have an account?{' '}
-              <Link href="/login" className="text-white font-semibold hover:text-[var(--color-primary)] transition-colors">
+              <Link href="/login" className="text-[var(--color-primary)] font-semibold hover:opacity-80 transition-opacity">
                 Sign in here
               </Link>
             </p>
           </>
         )}
-      </motion.div>
-    </div>
+    </AuthShell>
   );
 }

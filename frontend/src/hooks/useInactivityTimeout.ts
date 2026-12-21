@@ -135,7 +135,26 @@ export function useSessionHeartbeat(role: 'user' | 'admin') {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       const token = localStorage.getItem(tokenKey) || localStorage.getItem('token');
       if (!token) return;
-      api.get('/auth/session').catch(() => {});
+      api
+        .get('/auth/session')
+        .then((res) => {
+          if (res.data?.status) {
+            try {
+              const raw = localStorage.getItem('user');
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed.status !== res.data.status) {
+                  parsed.status = res.data.status;
+                  localStorage.setItem('user', JSON.stringify(parsed));
+                }
+              }
+            } catch {}
+            window.dispatchEvent(
+              new CustomEvent('driveflow:account-status', { detail: { status: res.data.status } })
+            );
+          }
+        })
+        .catch(() => {});
     };
 
     const handleVisible = () => {

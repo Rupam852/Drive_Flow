@@ -16,7 +16,8 @@
   --color-soft-mint: #34d399;
   --color-soft-rose: #f472b6;
   --color-soft-sky: #38bdf8;
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-heading);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -109,10 +110,16 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  line-height: 1.55;
   overflow-x: hidden;
   padding-bottom: env(safe-area-inset-bottom);
   margin: 0;
   transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-heading), var(--font-sans), sans-serif;
+  letter-spacing: -0.02em;
 }
 
 /* ── Liquid Glassmorphism Utilities (3D Specular Rim + Spotlight + Shimmer) ── */

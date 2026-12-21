@@ -14,6 +14,7 @@ import CloudLogo from '@/components/CloudLogo';
 import AndroidAppModal from '@/components/AndroidAppModal';
 import ThemeToggle from '@/components/ThemeToggle';
 import AppUpdaterModal from '@/components/AppUpdaterModal';
+import SidebarProfileCard from '@/components/SidebarProfileCard';
 import { useAppUpdater } from '@/hooks/useAppUpdater';
 import api from '@/lib/api';
 import {
@@ -28,7 +29,7 @@ const navItems = [
   { label: 'Files', href: '/admin/files', icon: FolderOpen },
   { label: 'Users', href: '/admin/users', icon: Users },
   { label: 'Notifications', href: '/admin/notifications', icon: Bell },
-  { label: 'AI Settings', href: '/admin/ai-config', icon: Sparkles },
+  { label: 'AI Configuration', href: '/admin/ai-config', icon: Sparkles },
   { label: 'Profile', href: '/admin/profile', icon: User },
   { label: 'Settings', href: '/admin/settings', icon: Settings },
 ];
@@ -316,10 +317,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           )}
         </nav>
 
-        {/* Logout */}
-        <div className="p-4 border-t border-white/10">
+        {/* Profile Card & Logout */}
+        <div className="p-4 border-t border-white/10 space-y-2.5">
+          <SidebarProfileCard role="admin" onNavigate={() => setSidebarOpen(false)} />
           <button onClick={() => setShowLogoutConfirm(true)}
-            className="flex items-center gap-3 px-4 py-3 rounded-xl text-gray-400 hover:bg-red-500/10 hover:text-red-400 transition-all w-full">
+            className="flex items-center gap-3 px-4 py-3 rounded-xl text-gray-400 hover:bg-red-500/10 hover:text-red-400 transition-all w-full cursor-pointer">
             <LogOut className="w-5 h-5" />
             <span className="font-medium">Logout</span>
           </button>

@@ -4,22 +4,15 @@ import { AiConfig } from '../models/AiConfig';
 import { logActivity } from '../utils/logger';
 
 const DEFAULT_MODELS = [
-  // Gemini 3.x Series (Latest - Special Access)
-  'gemini-3.8-flash',
-  'gemini-3.7-flash',
+  // Verified Working Gemini Models (ordered by speed & reliability)
+  'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest',
   'gemini-3.6-flash',
   'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-  'gemini-3-flash-preview',
-  // Gemini 2.5 Series (Stable)
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-pro',
-  // Aliases
-  'gemini-flash-latest',
-  'gemini-flash-lite-latest',
-  'gemini-pro-latest',
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
 ];
 
 // Helper to get or create the single AI config document

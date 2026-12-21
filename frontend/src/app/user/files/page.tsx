@@ -11,6 +11,7 @@ import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import CloudLogo from '@/components/CloudLogo';
 import MaterialPullRefresh from '@/components/MaterialPullRefresh';
+import ResponsiveActionMenu from '@/components/ResponsiveActionMenu';
 
 
 interface DriveFile {
@@ -1617,103 +1618,89 @@ export default function UserFilesPage() {
         </div>
 
         {/* Floating 3-Dot Action Menu (Desktop + Mobile) */}
-        <AnimatePresence>
+        <ResponsiveActionMenu
+          open={!!openActionMenu}
+          onClose={() => setOpenActionMenu(null)}
+          title={openActionMenu?.file.name || ''}
+          subtitle={openActionMenu ? (isFolder(openActionMenu.file) ? 'Folder' : fmt(openActionMenu.file.size, false)) : undefined}
+          icon={openActionMenu ? <FileIcon file={openActionMenu.file} /> : undefined}
+          anchor={openActionMenu}
+        >
           {openActionMenu && (
             <>
-              <div
-                className="fixed inset-0 z-[110]"
-                onClick={() => setOpenActionMenu(null)}
-                onPointerDown={() => setOpenActionMenu(null)}
-              />
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: openActionMenu.openUp ? 6 : -6 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: openActionMenu.openUp ? 6 : -6 }}
-                transition={{ duration: 0.14, ease: 'easeOut' }}
-                onMouseLeave={() => setOpenActionMenu(null)}
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  position: 'fixed',
-                  top: openActionMenu.openUp ? undefined : openActionMenu.top,
-                  bottom: openActionMenu.openUp ? window.innerHeight - openActionMenu.top : undefined,
-                  right: openActionMenu.right,
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  handleItemClick(target);
                 }}
-                className="z-[120] w-56 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl p-2 shadow-2xl space-y-1"
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = openActionMenu.file;
-                    setOpenActionMenu(null);
-                    handleItemClick(target);
-                  }}
-                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
-                >
-                  {isFolder(openActionMenu.file) ? (
-                    <Folder className="w-[18px] h-[18px] text-amber-400 shrink-0" />
-                  ) : (
-                    <Eye className="w-[18px] h-[18px] text-purple-400 shrink-0" />
-                  )}
-                  <span>{isFolder(openActionMenu.file) ? 'Open Folder' : 'View File'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = openActionMenu.file;
-                    setOpenActionMenu(null);
-                    handleDownload(target);
-                  }}
-                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
-                >
-                  <Download className="w-[18px] h-[18px] text-sky-400 shrink-0" />
-                  <span>Download</span>
-                </button>
-
-                {canShareMobile && !isFolder(openActionMenu.file) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = openActionMenu.file;
-                      setOpenActionMenu(null);
-                      handleShareFile(target);
-                    }}
-                    className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
-                  >
-                    <Share2 className="w-[18px] h-[18px] text-emerald-400 shrink-0" />
-                    <span>Share</span>
-                  </button>
+                {isFolder(openActionMenu.file) ? (
+                  <Folder className="w-[18px] h-[18px] text-amber-400 shrink-0" />
+                ) : (
+                  <Eye className="w-[18px] h-[18px] text-purple-400 shrink-0" />
                 )}
+                <span>{isFolder(openActionMenu.file) ? 'Open Folder' : 'View File'}</span>
+              </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  handleDownload(target);
+                }}
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+              >
+                <Download className="w-[18px] h-[18px] text-sky-400 shrink-0" />
+                <span>Download</span>
+              </button>
+
+              {canShareMobile && !isFolder(openActionMenu.file) && (
                 <button
                   type="button"
                   onClick={() => {
                     const target = openActionMenu.file;
                     setOpenActionMenu(null);
-                    toggleStar(target);
+                    handleShareFile(target);
                   }}
                   className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
                 >
-                  <Star className={`w-[18px] h-[18px] text-amber-400 shrink-0 ${starredIds.has(openActionMenu.file.id) ? 'fill-amber-400' : ''}`} />
-                  <span>{starredIds.has(openActionMenu.file.id) ? 'Remove Favorite' : 'Add to Favorites'}</span>
+                  <Share2 className="w-[18px] h-[18px] text-emerald-400 shrink-0" />
+                  <span>Share</span>
                 </button>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = openActionMenu.file;
-                    setOpenActionMenu(null);
-                    setDetailsFile(target);
-                  }}
-                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
-                >
-                  <Info className="w-[18px] h-[18px] text-indigo-400 shrink-0" />
-                  <span>Details</span>
-                </button>
-              </motion.div>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  toggleStar(target);
+                }}
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+              >
+                <Star className={`w-[18px] h-[18px] text-amber-400 shrink-0 ${starredIds.has(openActionMenu.file.id) ? 'fill-amber-400' : ''}`} />
+                <span>{starredIds.has(openActionMenu.file.id) ? 'Remove Favorite' : 'Add to Favorites'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  setDetailsFile(target);
+                }}
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+              >
+                <Info className="w-[18px] h-[18px] text-indigo-400 shrink-0" />
+                <span>Details</span>
+              </button>
             </>
           )}
-        </AnimatePresence>
+        </ResponsiveActionMenu>
 
         {/* File Details Modal */}
         <AnimatePresence>

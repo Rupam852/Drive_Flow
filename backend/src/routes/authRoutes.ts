@@ -18,7 +18,9 @@ import { protect } from '../middleware/authMiddleware';
 const router = express.Router();
 
 router.get('/ping', (req, res) => { res.json({ status: 'ok' }); });
-router.get('/session', protect, (req, res) => { res.json({ valid: true }); });
+router.get('/session', protect, (req: any, res) => {
+  res.json({ valid: true, status: req.user?.status || 'approved' });
+});
 router.get('/app-version', getAppVersion);
 router.post('/register', registerUser);
 router.post('/login', loginUser);

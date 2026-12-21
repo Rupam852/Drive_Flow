@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, FolderOpen, LogOut, Menu, X, HardDrive, User as UserIcon, Smartphone, RefreshCw, Bell, Settings } from 'lucide-react';
+import { LayoutDashboard, FolderOpen, LogOut, Menu, X, HardDrive, User as UserIcon, Smartphone, RefreshCw, Bell, Settings, ShieldAlert, Mail } from 'lucide-react';
 import Link from 'next/link';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
 import { useInactivityTimeout, useSessionHeartbeat } from '@/hooks/useInactivityTimeout';
@@ -12,6 +12,7 @@ import AndroidAppModal from '@/components/AndroidAppModal';
 import ThemeToggle from '@/components/ThemeToggle';
 import NotificationBell from '@/components/NotificationBell';
 import AppUpdaterModal from '@/components/AppUpdaterModal';
+import SidebarProfileCard from '@/components/SidebarProfileCard';
 import { useAppUpdater } from '@/hooks/useAppUpdater';
 import { NOTIFICATION_SYNC_EVENT, NotificationSyncPayload } from '@/lib/notificationState';
 import api from '@/lib/api';
@@ -39,6 +40,15 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [isSessionExpired, setIsSessionExpired] = useState(false);
+  const [isSuspended, setIsSuspended] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const raw = localStorage.getItem('user');
+      return raw ? JSON.parse(raw)?.status === 'suspended' : false;
+    } catch {
+      return false;
+    }
+  });
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [prefs, setPrefs] = useState<UserPreferences>(() => getStoredPreferences('user'));
 
@@ -196,10 +206,25 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
     window.addEventListener('driveflow:prefs-updated', onPrefsUpdated);
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    const onAccountStatus = (e: Event) => {
+      const custom = e as CustomEvent<{ status?: string }>;
+      if (custom.detail?.status) {
+        setIsSuspended(custom.detail.status === 'suspended');
+      }
+    };
+    window.addEventListener('driveflow:account-status', onAccountStatus);
+    api.get('/auth/session')
+      .then((res) => {
+        if (res.data?.status) setIsSuspended(res.data.status === 'suspended');
+      })
+      .catch(() => {});
+
     return () => {
       window.removeEventListener('driveflow:prefs-updated', onPrefsUpdated);
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('driveflow:account-status', onAccountStatus);
     };
   }, []);
 
@@ -210,6 +235,41 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
         <div className="flex flex-col items-center gap-4 animate-fade-in">
           <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
           <p className="text-sm text-gray-400 font-medium tracking-wide">Connecting...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isSuspended) {
+    return (
+      <div className="min-h-[100dvh] w-full bg-[var(--background)] flex items-center justify-center p-4">
+        <div className="glass-card max-w-md w-full rounded-3xl border border-red-500/25 p-7 sm:p-8 text-center shadow-2xl space-y-5">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-500">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-bold text-[var(--foreground)] tracking-tight">You are Suspended</h1>
+            <p className="text-xs sm:text-sm text-[var(--color-muted-val)] leading-relaxed">
+              Your DriveFlow account has been temporarily suspended by an administrator. You cannot access files or workspace features until your account is restored.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <a
+              href="mailto:rupambairagya08@gmail.com?subject=Suspended%20Account%20Inquiry"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 !text-white text-xs sm:text-sm font-semibold transition-colors"
+            >
+              <Mail className="w-4 h-4" />
+              <span>Contact Admin</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => handleLogout(false)}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-600 dark:text-red-400 border border-red-500/25 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out</span>
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -289,7 +349,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
             <CloudLogo size={38} />
             <div>
               <h1 className="font-bold text-slate-900 dark:text-white text-lg leading-none">DriveFlow</h1>
-              <span className="text-xs text-purple-600 dark:text-purple-400 font-medium">My Storage</span>
+              <span className="text-xs text-purple-600 dark:text-purple-400 font-medium">Cloud Workspace</span>
             </div>
           </div>
         </div>
@@ -351,9 +411,10 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
           )}
         </nav>
 
-        <div className="p-4 border-t border-slate-200/60 dark:border-white/10">
+        <div className="p-4 border-t border-slate-200/60 dark:border-white/10 space-y-2.5">
+          <SidebarProfileCard role="user" onNavigate={() => setSidebarOpen(false)} />
           <button onClick={() => setShowLogoutConfirm(true)}
-            className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl text-[15px] text-[var(--color-muted-val)] hover:bg-red-500/10 hover:text-red-500 dark:hover:text-red-400 transition-all w-full cursor-pointer">
+            className="flex items-center gap-3.5 px-4 py-3 rounded-2xl text-[15px] text-[var(--color-muted-val)] hover:bg-red-500/10 hover:text-red-500 dark:hover:text-red-400 transition-all w-full cursor-pointer">
             <LogOut className="w-[22px] h-[22px]" />
             <span className="font-medium leading-none">Logout</span>
           </button>

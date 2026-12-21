@@ -7,7 +7,7 @@ import {
   Trash2, Move, X, ChevronRight, Home, Image, FileText, Film,
   MoreVertical, Check, Users, Clock, Square, CheckSquare, Search, ExternalLink,
   Music, Archive, FileSpreadsheet, Monitor, Package, Smartphone, Minus, Maximize2, Loader2, Plus, RefreshCw,
-  CheckCircle, AlertCircle, AlertTriangle, Info, Eye, EyeOff, ArrowDown, HardDrive, Cloud, Share2
+  CheckCircle, AlertCircle, AlertTriangle, Info, Eye, EyeOff, ArrowDown, HardDrive, Cloud, Share2, List, LayoutGrid, ChevronDown
 } from 'lucide-react';
 import { canShareFilesOnDevice, shareDownloadedBlob } from '@/lib/shareFile';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -18,6 +18,7 @@ import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import CloudLogo from '@/components/CloudLogo';
 import MaterialPullRefresh from '@/components/MaterialPullRefresh';
+import ResponsiveActionMenu from '@/components/ResponsiveActionMenu';
 
 
 interface DriveFile {
@@ -179,16 +180,103 @@ const getActionStyles = (action: string) => {
   }
 };
 
+class AdminFolderLRUCache {
+  private max: number;
+  private cache: Map<string, { files: DriveFile[]; timestamp: number }>;
+
+  constructor(max = 25) {
+    this.max = max;
+    this.cache = new Map();
+  }
+  get(key: string) {
+    const item = this.cache.get(key);
+    if (item) {
+      this.cache.delete(key);
+      this.cache.set(key, item);
+    }
+    return item;
+  }
+  set(key: string, files: DriveFile[]) {
+    if (this.cache.has(key)) {
+      this.cache.delete(key);
+    } else if (this.cache.size >= this.max) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey) this.cache.delete(oldestKey);
+    }
+    this.cache.set(key, { files, timestamp: Date.now() });
+  }
+  delete(key: string) {
+    this.cache.delete(key);
+  }
+  clear() {
+    this.cache.clear();
+  }
+}
+
+// Tab-level in-memory cache: persists across Next.js route/tab switches, resets on full page refresh
+let adminFilesMemoryCache: {
+  folders: AdminFolderLRUCache;
+  statsByKey: Map<string, any>;
+} | null = null;
+
+function getAdminFilesCache() {
+  if (!adminFilesMemoryCache) {
+    adminFilesMemoryCache = {
+      folders: new AdminFolderLRUCache(25),
+      statsByKey: new Map(),
+    };
+  }
+  return adminFilesMemoryCache;
+}
+
+const getStoredAdminStorageCfg = (): { prov: 'b2' | 'gdrive'; vis: 'b2' | 'gdrive' | 'both' } => {
+  if (typeof window === 'undefined') return { prov: 'b2', vis: 'both' };
+  try {
+    const raw = localStorage.getItem('driveflow_admin_storage_cfg');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        prov: parsed?.prov === 'gdrive' ? 'gdrive' : 'b2',
+        vis: parsed?.vis === 'b2' || parsed?.vis === 'gdrive' || parsed?.vis === 'both' ? parsed.vis : 'both',
+      };
+    }
+  } catch {}
+  return { prov: 'b2', vis: 'both' };
+};
+
 function AdminFilesContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [files, setFiles] = useState<DriveFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [path, setPath] = useState<{ id: string; name: string }[]>([{ id: ROOT_ID, name: 'Root' }]);
-  const [activeProvider, setActiveProvider] = useState<'b2' | 'gdrive'>('b2');
-  const activeProviderRef = useRef<'b2' | 'gdrive'>('b2');
-  const [userVisibility, setUserVisibility] = useState<'b2' | 'gdrive' | 'both'>('both');
+  const [pathReady, setPathReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('driveflow_admin_files_path');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.id === ROOT_ID) {
+          setPath(parsed);
+        }
+      }
+    } catch {}
+    setPathReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!pathReady) return;
+    try {
+      sessionStorage.setItem('driveflow_admin_files_path', JSON.stringify(path));
+    } catch {}
+  }, [path, pathReady]);
+  const [activeProvider, setActiveProvider] = useState<'b2' | 'gdrive'>(() => getStoredAdminStorageCfg().prov);
+  const activeProviderRef = useRef<'b2' | 'gdrive'>(getStoredAdminStorageCfg().prov);
+  const [userVisibility, setUserVisibility] = useState<'b2' | 'gdrive' | 'both'>(() => getStoredAdminStorageCfg().vis);
   const [savingStorageCfg, setSavingStorageCfg] = useState(false);
+  const [usersViewMenuPos, setUsersViewMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const [detailsFile, setDetailsFile] = useState<DriveFile | null>(null);
   const breadcrumbRef = useRef<HTMLDivElement>(null);
 
   // Auto scroll breadcrumbs to active item on folder change
@@ -395,65 +483,22 @@ function AdminFilesContent() {
 
   const currentFolder = path[path.length - 1]!;
   
-  // 🧠 Smart LRU Cache (Max 25 folders in memory to prevent mobile RAM bloat)
-  class FolderLRUCache {
-    private max: number;
-    private cache: Map<string, { files: DriveFile[]; timestamp: number }>;
-    constructor(max = 25) {
-      this.max = max;
-      this.cache = new Map();
-    }
-    get(key: string) {
-      const item = this.cache.get(key);
-      if (item) {
-        this.cache.delete(key);
-        this.cache.set(key, item);
-      }
-      return item;
-    }
-    set(key: string, files: DriveFile[]) {
-      if (this.cache.has(key)) {
-        this.cache.delete(key);
-      } else if (this.cache.size >= this.max) {
-        const oldestKey = this.cache.keys().next().value;
-        if (oldestKey) this.cache.delete(oldestKey);
-      }
-      this.cache.set(key, { files, timestamp: Date.now() });
-    }
-    delete(key: string) {
-      this.cache.delete(key);
-    }
-    clear() {
-      this.cache.clear();
-    }
-  }
-
-  const folderCacheRef = useRef<FolderLRUCache>(new FolderLRUCache(25));
+  const folderCacheRef = useRef<AdminFolderLRUCache>(getAdminFilesCache().folders);
   const activeFolderIdRef = useRef<string>(currentFolder?.id || ROOT_ID);
   activeFolderIdRef.current = currentFolder?.id || ROOT_ID;
 
   const loadFiles = async (folderId: string, background = false, forceFresh = false) => {
     activeFolderIdRef.current = folderId;
+    const cacheKey = `${activeProviderRef.current}:${folderId}`;
     if (forceFresh) {
-      folderCacheRef.current.delete(folderId);
+      folderCacheRef.current.delete(cacheKey);
     }
-    const cached = folderCacheRef.current.get(folderId);
+    const cached = folderCacheRef.current.get(cacheKey);
 
     if (cached && !forceFresh) {
-      // 0ms instant display of cached folder contents - Zero flicker!
+      // 0ms instant display from tab memory cache — zero reload, zero bounce, zero API spam
       setFiles(cached.files);
       setLoading(false);
-
-      // 🔄 SWR (Stale-While-Revalidate): Silently fetch fresh data in background
-      api.get(`/files?parentId=${folderId}&provider=${activeProviderRef.current}`)
-        .then(res => {
-          folderCacheRef.current.set(folderId, res.data);
-          // Only update UI if user is still viewing this folder
-          if (activeFolderIdRef.current === folderId) {
-            setFiles(res.data);
-          }
-        })
-        .catch(err => console.error('SWR background sync failed:', err));
       return;
     }
 
@@ -463,7 +508,7 @@ function AdminFilesContent() {
     setSelected(new Set());
     try {
       const res = await api.get(`/files?parentId=${folderId}&provider=${activeProviderRef.current}`);
-      folderCacheRef.current.set(folderId, res.data);
+      folderCacheRef.current.set(cacheKey, res.data);
       if (activeFolderIdRef.current === folderId) {
         setFiles(res.data);
       }
@@ -477,6 +522,7 @@ function AdminFilesContent() {
   };
 
   useEffect(() => {
+    if (!pathReady) return;
     if (!searchQuery) {
       loadFiles(currentFolder.id);
     } else {
@@ -490,16 +536,21 @@ function AdminFilesContent() {
       }, 400);
       return () => clearTimeout(timer);
     }
-  }, [searchQuery, currentFolder.id, activeProvider]);
+  }, [searchQuery, currentFolder.id, activeProvider, pathReady]);
 
   useEffect(() => {
     api.get('/files/storage-config')
       .then(res => {
-        const prov = res.data?.adminDefaultStorage === 'gdrive' ? 'gdrive' : 'b2';
-        const vis = res.data?.userStorageVisibility || 'both';
-        activeProviderRef.current = prov;
-        setActiveProvider(prov);
-        setUserVisibility(vis);
+        const prov: 'b2' | 'gdrive' = res.data?.adminDefaultStorage === 'gdrive' ? 'gdrive' : 'b2';
+        const vis: 'b2' | 'gdrive' | 'both' = res.data?.userStorageVisibility || 'both';
+        try {
+          localStorage.setItem('driveflow_admin_storage_cfg', JSON.stringify({ prov, vis }));
+        } catch {}
+        if (activeProviderRef.current !== prov) {
+          activeProviderRef.current = prov;
+          setActiveProvider(prov);
+        }
+        setUserVisibility((prev) => (prev === vis ? prev : vis));
       })
       .catch(err => console.error('Failed to load storage config:', err));
   }, []);
@@ -508,6 +559,9 @@ function AdminFilesContent() {
     if (prov === activeProvider) return;
     activeProviderRef.current = prov;
     setActiveProvider(prov);
+    try {
+      localStorage.setItem('driveflow_admin_storage_cfg', JSON.stringify({ prov, vis: userVisibility }));
+    } catch {}
     setPath([{ id: ROOT_ID, name: 'Root' }]);
     setSearchQuery('');
     folderCacheRef.current.clear();
@@ -518,6 +572,9 @@ function AdminFilesContent() {
 
   const handleChangeUserVisibility = async (vis: 'b2' | 'gdrive' | 'both') => {
     setUserVisibility(vis);
+    try {
+      localStorage.setItem('driveflow_admin_storage_cfg', JSON.stringify({ prov: activeProviderRef.current, vis }));
+    } catch {}
     setSavingStorageCfg(true);
     try {
       await api.put('/files/storage-config', { userStorageVisibility: vis });
@@ -712,11 +769,11 @@ function AdminFilesContent() {
   };
 
   const fetchLogs = async () => {
+    setShowLogs(true);
     setLoadingLogs(true);
     try {
       const res = await api.get('/files/admin-logs');
-      setLogs(res.data);
-      setShowLogs(true);
+      setLogs(Array.isArray(res.data) ? res.data : []);
     } catch (e) { console.error(e); }
     finally { setLoadingLogs(false); }
   };
@@ -2027,55 +2084,169 @@ function AdminFilesContent() {
           finally { setUploading(false); }
         }}
       >
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="min-w-0">
-              <h2 className="text-2xl font-bold text-white flex items-center gap-2">
-                File Manager
-                {stats && (
-                  <span className="text-[10px] font-normal bg-white/5 border border-white/10 px-2 py-0.5 rounded-full text-gray-400">
-                    {stats.totalFiles} Files • {stats.totalFolders} Folders
+        {/* Modern Bento Header: Title + Breadcrumbs + Primary Actions (+ New, Upload, Refresh, View Switcher) */}
+        <section className="glass-card rounded-3xl p-4 sm:p-5 border border-[var(--glass-card-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--foreground)]">File Manager</h2>
+              {stats && (
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-300 tabular-nums">
+                  {stats.totalFiles} Files • {stats.totalFolders} Folders
+                </span>
+              )}
+            </div>
+            <div
+              ref={breadcrumbRef}
+              className="flex items-center gap-1 overflow-x-auto sm:overflow-visible sm:flex-wrap no-scrollbar max-w-[82vw] sm:max-w-full scroll-smooth py-0.5"
+            >
+              {path.map((p, i) => {
+                const isLast = i === path.length - 1;
+                return (
+                  <span key={p.id || i} className="flex items-center gap-1 shrink-0">
+                    {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-[var(--color-muted-val)] opacity-60 shrink-0" />}
+                    <button
+                      onClick={() => breadcrumbNav(i)}
+                      title={p.name || 'Root'}
+                      className={`text-xs sm:text-sm transition-all rounded-xl px-2.5 py-1 flex items-center gap-1.5 max-w-[130px] sm:max-w-[260px] cursor-pointer
+                      ${isLast
+                          ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 font-semibold border border-purple-500/30'
+                          : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/70 dark:hover:bg-white/5'}`}
+                    >
+                      {i === 0 ? <Home className="w-3.5 h-3.5 shrink-0" /> : null}
+                      <span className="truncate">{i === 0 ? (p.name || 'Root') : p.name}</span>
+                    </button>
                   </span>
-                )}
-              </h2>
-              <div
-                ref={breadcrumbRef}
-                className="flex items-center gap-1 mt-1 overflow-x-auto no-scrollbar max-w-[75vw] sm:max-w-md scroll-smooth py-0.5"
-              >
-                {path.map((p, i) => {
-                  const isLast = i === path.length - 1;
-                  return (
-                    <span key={p.id || i} className="flex items-center gap-1 shrink-0">
-                      {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500 shrink-0" />}
-                      <button
-                        onClick={() => breadcrumbNav(i)}
-                        title={p.name || 'Root'}
-                        className={`text-xs sm:text-sm transition-all rounded-lg px-2 py-0.5 flex items-center gap-1 max-w-[120px] sm:max-w-[180px]
-                        ${isLast
-                            ? 'bg-purple-500/20 text-purple-300 font-bold border border-purple-500/30'
-                            : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
-                      >
-                        {i === 0 ? <Home className="w-3.5 h-3.5 shrink-0" /> : null}
-                        <span className="truncate">{i === 0 ? (p.name || 'Root') : p.name}</span>
-                      </button>
-                    </span>
-                  );
-                })}
-              </div>
+                );
+              })}
             </div>
           </div>
 
-        </div>
+          {/* Primary Actions + Refresh + View Switcher */}
+          <div className="flex items-center gap-2 flex-wrap shrink-0 relative z-[25]">
+            <button
+              type="button"
+              onClick={() => loadFiles(currentFolder.id, false, true)}
+              disabled={loading}
+              aria-label="Refresh files"
+              title="Refresh current folder"
+              className="p-2.5 rounded-2xl bg-slate-100/90 dark:bg-white/5 border border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/80 dark:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-purple-500' : ''}`} />
+            </button>
+
+            <div className="flex bg-slate-100/90 dark:bg-white/5 p-1 rounded-2xl border border-[var(--color-border-val)]" role="group" aria-label="View mode">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${viewMode === 'list' ? 'bg-purple-600 !text-white shadow-sm' : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)]'}`}
+              >
+                <List className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${viewMode === 'grid' ? 'bg-purple-600 !text-white shadow-sm' : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)]'}`}
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => { setShowNewMenu(!showNewMenu); setShowUploadMenu(false); }}
+                className="flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-100/90 dark:bg-white/5 border border-[var(--color-border-val)] text-[var(--foreground)] rounded-2xl hover:bg-slate-200/80 dark:hover:bg-white/10 transition-all text-xs font-semibold cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-purple-500" />
+                <span>New</span>
+              </button>
+              <AnimatePresence>
+                {showNewMenu && (
+                  <>
+                    <div className="fixed inset-0 z-[40] cursor-default" onClick={() => setShowNewMenu(false)} />
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: 8 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                      className="absolute right-0 top-full mt-2 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl p-1.5 z-[50] min-w-[190px] shadow-2xl space-y-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => { setShowNewFolderModal(true); setShowNewMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3.5 py-2.5 text-sm font-medium text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+                      >
+                        <FolderPlus className="w-4 h-4 text-amber-500" /> New Folder
+                      </button>
+                      {activeProvider === 'gdrive' && (
+                        <button
+                          type="button"
+                          onClick={() => { handleCreateDoc(); setShowNewMenu(false); }}
+                          className="flex items-center gap-3 w-full px-3.5 py-2.5 text-sm font-medium text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+                        >
+                          <FileText className="w-4 h-4 text-blue-500" /> New Document
+                        </button>
+                      )}
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => { setShowUploadMenu(!showUploadMenu); setShowNewMenu(false); }}
+                className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 !text-white rounded-2xl text-xs font-bold hover:from-purple-500 hover:to-indigo-500 transition-all active:scale-95 shadow-sm shadow-purple-500/20 cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Upload</span>
+              </button>
+              <AnimatePresence>
+                {showUploadMenu && (
+                  <>
+                    <div className="fixed inset-0 z-[40] cursor-default" onClick={() => setShowUploadMenu(false)} />
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: 8 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                      className="absolute right-0 top-full mt-2 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl p-1.5 z-[50] min-w-[200px] shadow-2xl space-y-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => { fileInput.current?.click(); setShowUploadMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3.5 py-2.5 text-sm font-medium text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+                      >
+                        <Files className="w-4 h-4 text-purple-500" /> Upload Files
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { folderInput.current?.click(); setShowUploadMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3.5 py-2.5 text-sm font-medium text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+                      >
+                        <Folder className="w-4 h-4 text-amber-500" /> Upload Folder
+                      </button>
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </section>
 
         {/* Hybrid Storage Switcher & User Visibility Bar */}
-        <div className="glass-card border border-white/10 rounded-2xl p-2.5 sm:p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 bg-black/30 p-1 rounded-xl border border-white/5 w-full lg:w-auto">
+        <div className="glass-card border border-[var(--glass-card-border)] rounded-2xl p-2.5 sm:p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 bg-slate-100/90 dark:bg-black/30 p-1 rounded-xl border border-[var(--color-border-val)] w-full lg:w-auto">
             <button
+              type="button"
               onClick={() => handleSwitchProvider('b2')}
-              className={`flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+              className={`flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeProvider === 'b2'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/20'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 !text-white shadow-sm shadow-emerald-500/20'
+                  : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/70 dark:hover:bg-white/5'
               }`}
             >
               <HardDrive className="w-3.5 h-3.5" />
@@ -2083,11 +2254,12 @@ function AdminFilesContent() {
               <span className="text-[10px] opacity-80 hidden sm:inline">• 10 GB Fast</span>
             </button>
             <button
+              type="button"
               onClick={() => handleSwitchProvider('gdrive')}
-              className={`flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+              className={`flex-1 lg:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeProvider === 'gdrive'
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 !text-white shadow-sm shadow-blue-500/20'
+                  : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/70 dark:hover:bg-white/5'
               }`}
             >
               <Cloud className="w-3.5 h-3.5" />
@@ -2097,193 +2269,197 @@ function AdminFilesContent() {
           </div>
 
           <div className="flex items-center justify-between sm:justify-end gap-2">
-            <span className="text-[11px] font-medium text-gray-400 whitespace-nowrap">Users View:</span>
-            <div className="flex items-center gap-1 bg-black/30 p-1 rounded-xl border border-white/5">
-              {([
-                { id: 'both', label: 'Hybrid (Both)' },
-                { id: 'b2', label: 'B2 Only' },
-                { id: 'gdrive', label: 'Drive Only' },
-              ] as const).map((opt) => (
-                <button
-                  key={opt.id}
-                  disabled={savingStorageCfg}
-                  onClick={() => handleChangeUserVisibility(opt.id)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap ${
-                    userVisibility === opt.id
-                      ? 'bg-purple-600 text-white shadow-sm'
-                      : 'text-gray-400 hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <span className="text-[11px] font-semibold text-[var(--color-muted-val)] whitespace-nowrap">Users View:</span>
+            <button
+              type="button"
+              disabled={savingStorageCfg}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setUsersViewMenuPos((prev) =>
+                  prev
+                    ? null
+                    : {
+                        top: rect.bottom + 8,
+                        right: Math.max(12, window.innerWidth - rect.right),
+                      }
+                );
+              }}
+              aria-label="Users View"
+              aria-expanded={Boolean(usersViewMenuPos)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 ${
+                usersViewMenuPos
+                  ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/40'
+                  : 'bg-slate-100/90 dark:bg-black/30 text-[var(--foreground)] border-[var(--color-border-val)] hover:bg-slate-200/80 dark:hover:bg-white/10'
+              }`}
+            >
+              {userVisibility === 'b2' ? (
+                <HardDrive className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              ) : userVisibility === 'gdrive' ? (
+                <Cloud className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              ) : (
+                <Eye className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+              )}
+              <span>
+                {userVisibility === 'both' ? 'Hybrid (Both)' : userVisibility === 'b2' ? 'B2 Only' : 'Drive Only'}
+              </span>
+              <ChevronDown className={`w-3.5 h-3.5 text-[var(--color-muted-val)] transition-transform duration-150 ${usersViewMenuPos ? 'rotate-180' : ''}`} />
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-col md:flex-row gap-4 items-center justify-between mb-2">
-          <div className="relative w-full md:max-w-md group">
-            <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-purple-400 transition-colors">
+        {/* Floating Users View Dropdown */}
+        <AnimatePresence>
+          {usersViewMenuPos && (
+            <>
+              <div
+                className="fixed inset-0 z-[110]"
+                onClick={() => setUsersViewMenuPos(null)}
+                onPointerDown={() => setUsersViewMenuPos(null)}
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: -6 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                onMouseLeave={() => setUsersViewMenuPos(null)}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: 'fixed',
+                  top: usersViewMenuPos.top,
+                  right: usersViewMenuPos.right,
+                }}
+                className="z-[120] w-52 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl p-2 shadow-2xl space-y-1"
+              >
+                {([
+                  { id: 'both', label: 'Hybrid (Both)', icon: Eye, color: 'text-purple-500' },
+                  { id: 'b2', label: 'B2 Only', icon: HardDrive, color: 'text-emerald-500' },
+                  { id: 'gdrive', label: 'Drive Only', icon: Cloud, color: 'text-sky-500' },
+                ] as const).map((opt) => {
+                  const Icon = opt.icon;
+                  const active = userVisibility === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={savingStorageCfg}
+                      onClick={() => {
+                        setUsersViewMenuPos(null);
+                        handleChangeUserVisibility(opt.id);
+                      }}
+                      className={`flex items-center justify-between w-full px-3.5 py-2.5 text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300'
+                          : 'text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <Icon className={`w-4 h-4 ${opt.color} shrink-0`} />
+                        <span>{opt.label}</span>
+                      </span>
+                      {active && <Check className="w-4 h-4 text-purple-500 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
+
+        {/* Search + Segmented Category Filter + Admin Utility Strip */}
+        <div className="flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between">
+          <div className="relative w-full xl:max-w-sm group">
+            <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-[var(--color-muted-val)] group-focus-within:text-purple-500 transition-colors">
               <Search className="w-4 h-4" />
             </div>
             <input
               type="text"
-              placeholder="Search files..."
+              placeholder="Search files & folders..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-12 pr-4 py-3 bg-white/5 border border-white/10 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 transition-all outline-none"
+              className="w-full pl-11 pr-10 py-2.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-2xl text-sm text-[var(--input-text)] placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-purple-500/40 transition-all"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute inset-y-0 right-3 flex items-center text-[var(--color-muted-val)] hover:text-[var(--foreground)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full md:w-auto pb-1">
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 min-w-0">
             {selected.size > 0 ? (
-              <div className="flex items-center gap-2 bg-purple-500/10 p-1 rounded-2xl border border-purple-500/20 shrink-0">
-                <span className="text-xs text-purple-400 px-3 font-bold whitespace-nowrap">{selected.size} selected</span>
-                <button onClick={() => handleBulkDownload()}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-all text-xs font-bold whitespace-nowrap">
+              <div className="flex items-center gap-2 bg-purple-500/10 p-1 rounded-2xl border border-purple-500/20 shrink-0 overflow-x-auto no-scrollbar">
+                <span className="text-xs text-purple-600 dark:text-purple-300 px-3 font-bold whitespace-nowrap">{selected.size} selected</span>
+                <button type="button" onClick={() => handleBulkDownload()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-sky-600 hover:bg-sky-500 !text-white rounded-xl transition-all text-xs font-bold whitespace-nowrap cursor-pointer">
                   <Download className="w-3.5 h-3.5" /> Download
                 </button>
-                <button onClick={() => { setMovingIds(Array.from(selected)); setShowMoveModal(true); }}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl transition-all text-xs font-bold whitespace-nowrap">
+                <button type="button" onClick={() => { setMovingIds(Array.from(selected)); setShowMoveModal(true); }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 hover:bg-purple-500 !text-white rounded-xl transition-all text-xs font-bold whitespace-nowrap cursor-pointer">
                   <Move className="w-3.5 h-3.5" /> Move
                 </button>
-                <button onClick={() => handleDelete(Array.from(selected))}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-xl transition-all text-xs font-bold whitespace-nowrap border border-red-500/10">
+                <button type="button" onClick={() => handleDelete(Array.from(selected))}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/15 hover:bg-red-500/25 text-red-600 dark:text-red-400 rounded-xl transition-all text-xs font-bold whitespace-nowrap border border-red-500/20 cursor-pointer">
                   <Trash2 className="w-3.5 h-3.5" /> Delete
                 </button>
-                <button onClick={() => setSelected(new Set())}
-                  className="p-2 text-gray-500 hover:text-white transition-colors" title="Clear selection">
+                <button type="button" onClick={() => setSelected(new Set())}
+                  className="p-2 text-[var(--color-muted-val)] hover:text-[var(--foreground)] transition-colors cursor-pointer" title="Clear selection">
                   <X className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              [
-                { id: 'all', label: 'All', icon: <Home className="w-3 h-3" /> },
-                { id: 'folders', label: 'Folders', icon: <Folder className="w-3 h-3 text-yellow-400" /> },
-                { id: 'images', label: 'Images', icon: <Image className="w-3 h-3" /> },
-                { id: 'docs', label: 'Docs', icon: <FileText className="w-3 h-3" /> },
-                { id: 'videos', label: 'Videos', icon: <Film className="w-3 h-3" /> },
-              ].map(cat => (
-                <button key={cat.id} onClick={() => setActiveCategory(cat.id)}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium transition-all border
-                  ${activeCategory === cat.id
-                      ? 'bg-purple-600 text-white border-purple-500'
-                      : 'bg-white/5 text-gray-400 border-white/10 hover:bg-white/10 hover:border-white/20'}`}>
-                  {cat.icon} {cat.label}
-                </button>
-              ))
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-2xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)] min-w-0">
+                {[
+                  { id: 'all', label: 'All', icon: <Home className="w-3.5 h-3.5" /> },
+                  { id: 'folders', label: 'Folders', icon: <Folder className="w-3.5 h-3.5 text-amber-500" /> },
+                  { id: 'docs', label: 'Docs', icon: <FileText className="w-3.5 h-3.5 text-emerald-500" /> },
+                  { id: 'images', label: 'Images', icon: <Image className="w-3.5 h-3.5 text-sky-500" /> },
+                  { id: 'videos', label: 'Videos', icon: <Film className="w-3.5 h-3.5 text-purple-500" /> },
+                ].map(cat => (
+                  <button
+                    type="button"
+                    key={cat.id}
+                    onClick={() => setActiveCategory(cat.id)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
+                      activeCategory === cat.id
+                        ? 'bg-purple-600 !text-white shadow-sm shadow-purple-500/20'
+                        : 'text-[var(--color-muted-val)] hover:bg-slate-200/70 dark:hover:bg-white/10 hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    {cat.icon} <span>{cat.label}</span>
+                  </button>
+                ))}
+              </div>
             )}
-          </div>
-        </div>
 
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-end gap-3 mb-4">
-          <div className="flex flex-nowrap items-center gap-3 shrink-0 ml-auto w-full overflow-x-auto no-scrollbar justify-start sm:justify-end py-1">
-            {/* View Toggle */}
-            <div className="flex bg-white/5 p-1 rounded-xl border border-white/10 shrink-0">
-              <button onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-lg transition-all duration-200 ${viewMode === 'list' ? 'bg-purple-600 text-white' : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'}`}>
-                <MoreVertical className="w-4 h-4 rotate-90" />
-              </button>
-              <button onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-lg transition-all duration-200 ${viewMode === 'grid' ? 'bg-purple-600 text-white' : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'}`}>
-                <Square className="w-4 h-4" />
-              </button>
-            </div>
+            <div className="hidden sm:block h-6 w-px bg-[var(--color-border-val)] shrink-0" />
 
-            <div className="h-6 w-[1px] bg-white/10 mx-1 shrink-0" />
-
-            {/* Activity / Trash / Users */}
-            <div className="flex items-center gap-2 shrink-0">
-              <button onClick={fetchLogs}
-                className="flex items-center gap-2 px-3 py-2 sm:px-4 bg-white/5 border border-white/10 text-gray-300 rounded-xl hover:bg-white/10 hover:text-white transition-all text-sm font-medium shrink-0"
+            {/* Compact Admin Tools Strip */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+              <button type="button" onClick={fetchLogs}
+                className="flex items-center gap-1.5 px-3 py-2 bg-slate-100/90 dark:bg-white/5 border border-[var(--color-border-val)] text-[var(--foreground)] rounded-xl hover:bg-slate-200/80 dark:hover:bg-white/10 transition-all text-xs font-semibold shrink-0 cursor-pointer"
                 title="Activity">
-                <Clock className="w-4 h-4 text-purple-400" /> <span className="whitespace-nowrap">Activity</span>
+                <Clock className="w-3.5 h-3.5 text-purple-500" /> <span>Activity</span>
               </button>
 
-              <button onClick={fetchTrash}
-                className="flex items-center gap-2 px-3 py-2 sm:px-4 bg-white/5 border border-white/10 text-gray-300 rounded-xl hover:bg-white/10 hover:text-white transition-all text-sm font-medium shrink-0"
+              <button type="button" onClick={fetchTrash}
+                className="flex items-center gap-1.5 px-3 py-2 bg-slate-100/90 dark:bg-white/5 border border-[var(--color-border-val)] text-[var(--foreground)] rounded-xl hover:bg-slate-200/80 dark:hover:bg-white/10 transition-all text-xs font-semibold shrink-0 cursor-pointer"
                 title="Trash">
-                <Trash2 className="w-4 h-4 text-red-400" /> <span className="whitespace-nowrap">Trash</span>
+                <Trash2 className="w-3.5 h-3.5 text-red-500" /> <span>Trash</span>
               </button>
-
-              <button onClick={fetchUsers}
-                className="flex items-center gap-2 px-3 py-2 sm:px-4 bg-white/5 border border-white/10 text-gray-300 rounded-xl hover:bg-white/10 hover:text-white transition-all text-sm font-medium shrink-0"
-                title="Users">
-                <Users className="w-4 h-4 text-emerald-400" /> <span className="whitespace-nowrap">Users</span>
-              </button>
-
-              <button onClick={fetchDuplicates}
-                className="flex items-center gap-2 px-3 py-2 sm:px-4 bg-white/5 border border-white/10 text-gray-300 rounded-xl hover:bg-white/10 hover:text-white transition-all text-sm font-medium shrink-0"
-                title="Duplicates">
-                <Files className="w-4 h-4 text-blue-400" /> <span className="whitespace-nowrap">Duplicates</span>
-              </button>
-            </div>
-          </div>
-
-          {/* New / Upload Group - Moved outside overflow container to prevent clipping */}
-          <div className="flex items-center gap-2 shrink-0 relative z-[20]">
-            <div className="relative">
-              <button onClick={() => { setShowNewMenu(!showNewMenu); setShowUploadMenu(false); }}
-                className="flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 text-white rounded-xl hover:bg-white/10 transition-all text-sm font-medium">
-                <Plus className="w-4 h-4 text-purple-400" /> New
-              </button>
-              <AnimatePresence>
-                {showNewMenu && (
-                  <>
-                    <div className="fixed inset-0 z-[40] cursor-default" onClick={() => setShowNewMenu(false)} />
-                    <motion.div initial={{ opacity: 0, scale: 0.95, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 8 }}
-                      className="absolute left-0 top-full mt-2 glass-card border border-white/10 rounded-2xl p-1.5 z-[50] min-w-[180px] shadow-2xl">
-                      <button onClick={() => { setShowNewFolderModal(true); setShowNewMenu(false); }}
-                        className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-gray-200 hover:bg-white/10 rounded-xl transition-colors">
-                        <FolderPlus className="w-4 h-4 text-yellow-400" /> New Folder
-                      </button>
-                      {activeProvider === 'gdrive' && (
-                        <button onClick={() => { handleCreateDoc(); setShowNewMenu(false); }}
-                          className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-gray-200 hover:bg-white/10 rounded-xl transition-colors">
-                          <FileText className="w-4 h-4 text-blue-400" /> New Document
-                        </button>
-                      )}
-                    </motion.div>
-                  </>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Upload Menu */}
-            <div className="relative">
-              <button onClick={() => { setShowUploadMenu(!showUploadMenu); setShowNewMenu(false); }}
-                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl text-sm font-bold hover:from-purple-500 hover:to-indigo-500 transition-all active:scale-95 border border-white/10">
-                <Upload className="w-4 h-4" /> Upload
-              </button>
-              <AnimatePresence>
-                {showUploadMenu && (
-                  <>
-                    <div className="fixed inset-0 z-[40] cursor-default" onClick={() => setShowUploadMenu(false)} />
-                    <motion.div initial={{ opacity: 0, scale: 0.95, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 8 }}
-                      className="absolute right-0 top-full mt-2 glass-card border border-white/10 rounded-2xl p-1.5 z-[50] min-w-[200px] shadow-2xl">
-                      <button onClick={() => { fileInput.current?.click(); setShowUploadMenu(false); }}
-                        className="flex items-center gap-3 w-full px-4 py-3 text-sm text-gray-200 hover:bg-white/10 rounded-xl transition-colors">
-                        <Files className="w-4 h-4 text-purple-400" /> Upload Files
-                      </button>
-                      <button onClick={() => { folderInput.current?.click(); setShowUploadMenu(false); }}
-                        className="flex items-center gap-3 w-full px-4 py-3 text-sm text-gray-200 hover:bg-white/10 rounded-xl transition-colors">
-                        <Folder className="w-4 h-4 text-yellow-400" /> Upload Folder
-                      </button>
-                    </motion.div>
-                  </>
-                )}
-              </AnimatePresence>
-              <input ref={fileInput} type="file" multiple className="hidden" onChange={handleUpload} />
-              <input ref={folderInput} type="file" multiple className="hidden" onChange={handleUpload} {...({ webkitdirectory: '', directory: '' } as any)} />
             </div>
           </div>
         </div>
+
+        <input ref={fileInput} type="file" multiple className="hidden" onChange={handleUpload} />
+        <input ref={folderInput} type="file" multiple className="hidden" onChange={handleUpload} {...({ webkitdirectory: '', directory: '' } as any)} />
 
         {/* File List */}
-        <motion.div className="glass-card rounded-2xl overflow-hidden min-h-[260px] sm:min-h-[320px]"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          key={currentFolder.id}
-        >
+        <div className="glass-card rounded-3xl border border-[var(--glass-card-border)] overflow-hidden min-h-[260px] sm:min-h-[320px]">
           {loading ? (
             viewMode === 'grid' ? (
               <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-4 min-h-[260px] sm:min-h-[320px] max-h-[calc(100dvh-340px)] sm:max-h-[calc(100dvh-290px)] overflow-hidden">
@@ -2364,19 +2540,19 @@ function AdminFilesContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredFiles.map((file, i) => (
-                    <motion.tr key={file.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.01 }}
+                  {filteredFiles.map((file) => (
+                    <tr key={file.id}
                       onPointerDown={(e) => handleItemPointerDown(file.id, e)}
                       onPointerMove={handleItemPointerMove}
                       onPointerUp={handleItemPointerUp}
                       onPointerCancel={handleItemPointerUp}
                       onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
-                      className={`border-b border-white/5 hover:bg-white/5 transition-colors group ${file.isHidden ? 'opacity-50 bg-amber-500/5 border-amber-500/10' : selected.has(file.id) ? 'bg-purple-500/10' : ''
+                      className={`border-b border-[var(--color-border-val)] last:border-b-0 hover:bg-slate-100/70 dark:hover:bg-white/5 transition-colors group ${file.isHidden ? 'opacity-50 bg-amber-500/5 border-amber-500/10' : selected.has(file.id) ? 'bg-purple-500/10' : ''
                         }`}>
                       <td className="px-2 sm:px-4 py-3 text-center">
                         <button onClick={(e) => { e.stopPropagation(); toggleSelect(file.id); }}
                           onPointerDown={(e) => e.stopPropagation()}>
-                          {selected.has(file.id) ? <CheckSquare className="w-4 h-4 text-purple-400" /> : <Square className="w-4 h-4 text-gray-500 hover:text-gray-300" />}
+                          {selected.has(file.id) ? <CheckSquare className="w-4 h-4 text-purple-500" /> : <Square className="w-4 h-4 text-[var(--color-muted-val)] hover:text-[var(--foreground)]" />}
                         </button>
                       </td>
                       <td className="px-2 sm:px-4 py-3 w-full md:w-[46%] lg:w-[50%]">
@@ -2384,16 +2560,16 @@ function AdminFilesContent() {
                           <button
                             type="button"
                             onClick={() => handleItemClick(file)}
-                            className="inline-flex items-center gap-2 sm:gap-3 text-white hover:text-purple-300 transition-colors w-fit max-w-full text-left min-w-0 cursor-pointer py-0.5 pr-2 rounded-xl"
+                            className="inline-flex items-center gap-2 sm:gap-3 text-[var(--foreground)] hover:text-purple-500 dark:hover:text-purple-300 transition-colors w-fit max-w-full text-left min-w-0 cursor-pointer py-0.5 pr-2 rounded-xl"
                           >
                             <FileIcon file={file} />
                             <span className="text-sm font-medium truncate min-w-0" title={file.name}>{file.name}</span>
-                            {file.isHidden && <span title="Hidden from users"><EyeOff className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" /></span>}
+                            {file.isHidden && <span title="Hidden from users"><EyeOff className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" /></span>}
                           </button>
                         </div>
                       </td>
-                      <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm whitespace-nowrap tabular-nums md:w-[15%]">{fmt(file.size, isFolder(file))}</td>
-                      <td className="px-2 sm:px-4 py-3 text-gray-400 text-sm hidden md:table-cell whitespace-nowrap tabular-nums md:w-[18%]">{new Date(file.modifiedTime).toLocaleDateString()}</td>
+                      <td className="px-2 sm:px-4 py-3 text-[var(--color-muted-val)] text-sm whitespace-nowrap tabular-nums md:w-[15%]">{fmt(file.size, isFolder(file))}</td>
+                      <td className="px-2 sm:px-4 py-3 text-[var(--color-muted-val)] text-sm hidden md:table-cell whitespace-nowrap tabular-nums md:w-[18%]">{new Date(file.modifiedTime).toLocaleDateString()}</td>
                       <td className="px-2 sm:px-4 py-3 text-right w-16 sm:w-20 md:w-[11%]">
                         <button
                           type="button"
@@ -2415,16 +2591,16 @@ function AdminFilesContent() {
                           onPointerDown={(e) => e.stopPropagation()}
                           aria-label={`Actions for ${file.name}`}
                           aria-expanded={openActionMenu?.file.id === file.id}
-                          className={`p-2 rounded-xl transition-colors inline-flex items-center justify-center ${
+                          className={`p-2 rounded-xl transition-colors inline-flex items-center justify-center cursor-pointer ${
                             openActionMenu?.file.id === file.id
-                              ? 'bg-purple-500/20 text-purple-400'
-                              : 'hover:bg-white/10 text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+                              ? 'bg-purple-500/20 text-purple-500'
+                              : 'hover:bg-slate-200/80 dark:hover:bg-white/10 text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
                           }`}
                         >
                           <MoreVertical className="w-4 h-4" />
                         </button>
                       </td>
-                    </motion.tr>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -2432,9 +2608,8 @@ function AdminFilesContent() {
           ) : (
             /* Grid View */
             <div className="p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {filteredFiles.map((file, i) => (
-                <motion.div key={file.id} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}
-                  draggable
+              {filteredFiles.map((file) => (
+                <div key={file.id}
                   onDragStart={(e: any) => {
                     e.dataTransfer.setData('fileId', file.id);
                     e.dataTransfer.setData('fileName', file.name);
@@ -2510,126 +2685,226 @@ function AdminFilesContent() {
                     <button onClick={e => { e.stopPropagation(); handleDelete([file.id]); }}
                       onPointerDown={(e) => e.stopPropagation()} className="p-2 bg-red-500/20 rounded-lg hover:bg-red-500/30 text-red-400" title="Delete"><Trash2 className="w-4 h-4" /></button>
                   </div>
-                </motion.div>
+                </div>
               ))}
             </div>
           )}
-        </motion.div>
+        </div>
 
-        {/* Floating 3-Dot Action Menu (Desktop + Mobile) */}
-        <AnimatePresence>
+        {/* Floating 3-Dot Action Menu (Desktop Popover + Mobile Bottom Sheet) */}
+        <ResponsiveActionMenu
+          open={!!openActionMenu}
+          onClose={() => setOpenActionMenu(null)}
+          title={openActionMenu?.file.name || ''}
+          subtitle={openActionMenu ? (isFolder(openActionMenu.file) ? 'Folder' : fmt(openActionMenu.file.size, false)) : undefined}
+          icon={openActionMenu ? <FileIcon file={openActionMenu.file} /> : undefined}
+          anchor={openActionMenu}
+        >
           {openActionMenu && (
             <>
-              <div
-                className="fixed inset-0 z-[110]"
-                onClick={() => setOpenActionMenu(null)}
-                onPointerDown={() => setOpenActionMenu(null)}
-              />
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: openActionMenu.openUp ? 6 : -6 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: openActionMenu.openUp ? 6 : -6 }}
-                transition={{ duration: 0.14, ease: 'easeOut' }}
-                onMouseLeave={() => setOpenActionMenu(null)}
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  position: 'fixed',
-                  top: openActionMenu.openUp ? undefined : openActionMenu.top,
-                  bottom: openActionMenu.openUp ? window.innerHeight - openActionMenu.top : undefined,
-                  right: openActionMenu.right,
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  handleDownload(target);
                 }}
-                className="z-[120] w-56 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl p-2 shadow-2xl space-y-1"
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
               >
+                <Download className="w-[18px] h-[18px] text-sky-400 shrink-0" />
+                <span>Download</span>
+              </button>
+
+              {canShareMobile && !isFolder(openActionMenu.file) && (
                 <button
                   type="button"
                   onClick={() => {
                     const target = openActionMenu.file;
                     setOpenActionMenu(null);
-                    handleDownload(target);
+                    handleShareFile(target);
                   }}
                   className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
                 >
-                  <Download className="w-[18px] h-[18px] text-sky-400 shrink-0" />
-                  <span>Download</span>
+                  <Share2 className="w-[18px] h-[18px] text-emerald-400 shrink-0" />
+                  <span>Share</span>
                 </button>
+              )}
 
-                {canShareMobile && !isFolder(openActionMenu.file) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  setDetailsFile(target);
+                }}
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+              >
+                <Info className="w-[18px] h-[18px] text-indigo-400 shrink-0" />
+                <span>Details</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  setRenaming(target);
+                  setNewName(target.name);
+                }}
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+              >
+                <Pencil className="w-[18px] h-[18px] text-purple-400 shrink-0" />
+                <span>Rename</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  setMovingIds([target.id]);
+                  setShowMoveModal(true);
+                }}
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+              >
+                <Move className="w-[18px] h-[18px] text-indigo-400 shrink-0" />
+                <span>Move</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  handleToggleHide(target);
+                }}
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-amber-500 dark:text-amber-400 hover:bg-amber-500/10 rounded-xl transition-colors"
+              >
+                {openActionMenu.file.isHidden ? (
+                  <EyeOff className="w-[18px] h-[18px] shrink-0" />
+                ) : (
+                  <Eye className="w-[18px] h-[18px] shrink-0" />
+                )}
+                <span>{openActionMenu.file.isHidden ? 'Unhide (Show)' : 'Hide from Users'}</span>
+              </button>
+
+              <div className="my-1 border-t border-[var(--color-border-val)]" />
+
+              <button
+                type="button"
+                disabled={deletingIds.includes(openActionMenu.file.id)}
+                onClick={() => {
+                  const target = openActionMenu.file;
+                  setOpenActionMenu(null);
+                  handleDelete([target.id]);
+                }}
+                className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-red-500 dark:text-red-400 hover:bg-red-500/15 rounded-xl transition-colors disabled:opacity-50"
+              >
+                <Trash2 className="w-[18px] h-[18px] shrink-0" />
+                <span>Delete</span>
+              </button>
+            </>
+          )}
+        </ResponsiveActionMenu>
+
+        {/* File Details Modal */}
+        <AnimatePresence>
+          {detailsFile && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[150] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+              onClick={() => setDetailsFile(null)}
+            >
+              <motion.div
+                initial={{ scale: 0.94, opacity: 0, y: 10 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.94, opacity: 0, y: 10 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 p-6 shadow-2xl space-y-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-white/5 border border-[var(--color-border-val)] flex items-center justify-center shrink-0">
+                      <FileIcon file={detailsFile} />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white break-words">
+                        {detailsFile.name}
+                      </h3>
+                      <p className="text-xs text-[var(--color-muted-val)] mt-0.5">
+                        {isFolder(detailsFile) ? 'Folder' : (detailsFile.mimeType || 'File')}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDetailsFile(null)}
+                    aria-label="Close details"
+                    className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-[var(--color-border-val)] bg-slate-50/80 dark:bg-white/[0.03] divide-y divide-[var(--color-border-val)] text-xs sm:text-sm">
+                  <div className="flex items-center justify-between px-4 py-3 gap-4">
+                    <span className="text-[var(--color-muted-val)] font-medium">Size</span>
+                    <span className="font-semibold text-[var(--foreground)] tabular-nums text-right">
+                      {fmt(detailsFile.size, isFolder(detailsFile))}
+                      {!isFolder(detailsFile) && detailsFile.size ? ` (${parseInt(detailsFile.size, 10).toLocaleString()} bytes)` : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-4 py-3 gap-4">
+                    <span className="text-[var(--color-muted-val)] font-medium">Modified</span>
+                    <span className="font-semibold text-[var(--foreground)] tabular-nums text-right">
+                      {detailsFile.modifiedTime ? new Date(detailsFile.modifiedTime).toLocaleString() : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-4 py-3 gap-4">
+                    <span className="text-[var(--color-muted-val)] font-medium">Storage</span>
+                    <span className="font-semibold text-[var(--foreground)] text-right">
+                      {detailsFile.storageProvider === 'b2' ? 'Backblaze B2' : 'Google Drive'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-4 py-3 gap-4">
+                    <span className="text-[var(--color-muted-val)] font-medium">Visibility</span>
+                    <span className="font-semibold text-[var(--foreground)] text-right">
+                      {detailsFile.isHidden ? 'Hidden from Users' : 'Visible to Users'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
-                      const target = openActionMenu.file;
-                      setOpenActionMenu(null);
-                      handleShareFile(target);
+                      const target = detailsFile;
+                      setDetailsFile(null);
+                      handleItemClick(target);
                     }}
-                    className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-white/10 text-[var(--foreground)] hover:bg-slate-200 dark:hover:bg-white/15 transition-colors cursor-pointer"
                   >
-                    <Share2 className="w-[18px] h-[18px] text-emerald-400 shrink-0" />
-                    <span>Share</span>
+                    {isFolder(detailsFile) ? <Folder className="w-4 h-4 text-amber-400" /> : <Eye className="w-4 h-4 text-purple-400" />}
+                    <span>{isFolder(detailsFile) ? 'Open' : 'View'}</span>
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = openActionMenu.file;
-                    setOpenActionMenu(null);
-                    setRenaming(target);
-                    setNewName(target.name);
-                  }}
-                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
-                >
-                  <Pencil className="w-[18px] h-[18px] text-purple-400 shrink-0" />
-                  <span>Rename</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = openActionMenu.file;
-                    setOpenActionMenu(null);
-                    setMovingIds([target.id]);
-                    setShowMoveModal(true);
-                  }}
-                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-[var(--foreground)] hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors"
-                >
-                  <Move className="w-[18px] h-[18px] text-indigo-400 shrink-0" />
-                  <span>Move</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = openActionMenu.file;
-                    setOpenActionMenu(null);
-                    handleToggleHide(target);
-                  }}
-                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-amber-500 dark:text-amber-400 hover:bg-amber-500/10 rounded-xl transition-colors"
-                >
-                  {openActionMenu.file.isHidden ? (
-                    <EyeOff className="w-[18px] h-[18px] shrink-0" />
-                  ) : (
-                    <Eye className="w-[18px] h-[18px] shrink-0" />
-                  )}
-                  <span>{openActionMenu.file.isHidden ? 'Unhide (Show)' : 'Hide from Users'}</span>
-                </button>
-
-                <div className="my-1 border-t border-[var(--color-border-val)]" />
-
-                <button
-                  type="button"
-                  disabled={deletingIds.includes(openActionMenu.file.id)}
-                  onClick={() => {
-                    const target = openActionMenu.file;
-                    setOpenActionMenu(null);
-                    handleDelete([target.id]);
-                  }}
-                  className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-red-500 dark:text-red-400 hover:bg-red-500/15 rounded-xl transition-colors disabled:opacity-50"
-                >
-                  <Trash2 className="w-[18px] h-[18px] shrink-0" />
-                  <span>Delete</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailsFile;
+                      setDetailsFile(null);
+                      handleDownload(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-purple-600 hover:bg-purple-500 !text-white transition-colors cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download</span>
+                  </button>
+                </div>
               </motion.div>
-            </>
+            </motion.div>
           )}
         </AnimatePresence>
 
@@ -2859,18 +3134,19 @@ function AdminFilesContent() {
         {/* Activity Logs Modal */}
         <AnimatePresence>
           {showLogs && (
-            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
               onClick={() => setShowLogs(false)}>
-              <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
                 onClick={(e) => e.stopPropagation()}
-                className="glass-card max-w-2xl w-full max-h-[80vh] flex flex-col rounded-3xl overflow-hidden shadow-2xl">
-                <div className="p-4 sm:p-6 border-b border-white/10 flex items-center justify-between gap-3 bg-white/5 flex-wrap sm:flex-nowrap">
-                  <h3 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-                    <MoreVertical className="w-5 h-5 text-purple-400 shrink-0" /> System Activity
+                className="bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 max-w-2xl w-full max-h-[80vh] flex flex-col rounded-3xl overflow-hidden shadow-2xl">
+                <div className="p-4 sm:p-6 border-b border-[var(--color-border-val)] flex items-center justify-between gap-3 bg-slate-50/80 dark:bg-white/[0.03] flex-wrap sm:flex-nowrap">
+                  <h3 className="text-lg sm:text-xl font-bold text-[var(--foreground)] flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-purple-500 shrink-0" /> System Activity
                   </h3>
                   <div className="flex items-center gap-2 shrink-0">
                     <button onClick={fetchLogs} disabled={loadingLogs}
-                      className="p-2 bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white rounded-xl transition-all border border-white/10 disabled:opacity-50" title="Refresh Logs">
+                      className="p-2 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-[var(--foreground)] rounded-xl transition-all border border-[var(--color-border-val)] disabled:opacity-50 cursor-pointer" title="Refresh Logs">
                       <RefreshCw className={`w-4 h-4 ${loadingLogs ? 'animate-spin' : ''}`} />
                     </button>
                     {logs.length > 0 && (
@@ -2879,37 +3155,38 @@ function AdminFilesContent() {
                         Clear All
                       </button>
                     )}
-                    <button onClick={() => setShowLogs(false)} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-xl transition-all">
+                    <button onClick={() => setShowLogs(false)} className="p-2 text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/70 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer">
                       <X className="w-5 h-5" />
                     </button>
                   </div>
                 </div>
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar">
                   {loadingLogs ? (
-                    <div className="py-20 flex flex-col items-center justify-center text-white space-y-3">
-                      <div className="relative flex items-center justify-center">
-                        <div className="w-12 h-12 border-4 border-purple-500/20 border-t-purple-500 rounded-full animate-spin"></div>
-                        <CloudLogo size={24} className="absolute animate-pulse" />
-                      </div>
-                      <div className="text-center">
-                        <p className="text-sm font-bold text-white tracking-tight">Fetching Activity Logs...</p>
-                        <p className="text-xs text-gray-400 mt-0.5">Loading recent system events</p>
-                      </div>
+                    <div className="space-y-3 py-2">
+                      {Array.from({ length: 5 }).map((_, idx) => (
+                        <div key={idx} className="flex items-start gap-3 p-3 rounded-2xl border border-[var(--color-border-val)]">
+                          <div className="w-6 h-6 rounded-full glass-shimmer shrink-0" />
+                          <div className="flex-1 space-y-2">
+                            <div className="h-3.5 w-2/3 rounded glass-shimmer" />
+                            <div className="h-3 w-1/2 rounded glass-shimmer" />
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   ) : logs.length === 0 ? (
-                    <div className="py-20 text-center text-gray-500 italic">No activities recorded yet</div>
+                    <div className="py-20 text-center text-[var(--color-muted-val)] italic">No activities recorded yet</div>
                   ) : (
                     logs.map((log, i) => (
-                      <div key={log._id} className="relative pl-8 pb-8 last:pb-0 group">
+                      <div key={log._id} className="relative pl-8 pb-6 last:pb-0 group">
                         {/* Timeline Line */}
                         {i !== logs.length - 1 && (
-                          <div className="absolute left-[11px] top-6 bottom-0 w-[2px] bg-white/5 group-hover:bg-purple-500/20 transition-colors" />
+                          <div className="absolute left-[11px] top-6 bottom-0 w-[2px] bg-[var(--color-border-val)]" />
                         )}
                         {/* Timeline Dot */}
                         {(() => {
                           const styles = getActionStyles(log.action);
                           return (
-                            <div className={`absolute left-0 top-1.5 w-6 h-6 rounded-full border-2 border-black flex items-center justify-center z-10 transition-all ${styles.bg}`}>
+                            <div className={`absolute left-0 top-1.5 w-6 h-6 rounded-full border-2 border-white dark:border-[#0f172a] flex items-center justify-center z-10 ${styles.bg}`}>
                               {styles.icon}
                             </div>
                           );
@@ -2917,14 +3194,14 @@ function AdminFilesContent() {
 
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <p className="text-white text-sm font-semibold">
-                              <span className="text-purple-400 font-bold">{log.user?.name || 'Someone'}</span>
+                            <p className="text-[var(--foreground)] text-sm font-semibold">
+                              <span className="text-purple-600 dark:text-purple-400 font-bold">{log.user?.name || 'Someone'}</span>
                               {' '}{getActionText(log.action)}
                             </p>
-                            <span className="text-[10px] text-gray-500 whitespace-nowrap">{new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                            <span className="text-[10px] text-[var(--color-muted-val)] whitespace-nowrap">{new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                           </div>
-                          <p className="text-gray-400 text-xs leading-relaxed italic">"{log.details}"</p>
-                          <p className="text-[10px] text-gray-600 mt-1">{new Date(log.timestamp).toLocaleDateString()}</p>
+                          <p className="text-[var(--color-muted-val)] text-xs leading-relaxed">"{log.details}"</p>
+                          <p className="text-[10px] text-[var(--color-muted-val)] opacity-75 mt-1">{new Date(log.timestamp).toLocaleDateString()}</p>
                         </div>
                       </div>
                     ))
@@ -2938,27 +3215,28 @@ function AdminFilesContent() {
         {/* Trash Modal */}
         <AnimatePresence>
           {showTrash && (
-            <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md sm:p-4"
+            <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm sm:p-4"
               onClick={() => { setShowTrash(false); setSelectedTrash(new Set()); }}>
               <motion.div
-                initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 60, opacity: 0 }}
+                initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
                 onClick={(e) => e.stopPropagation()}
-                className="glass-card w-full sm:max-w-2xl max-h-[90vh] sm:max-h-[80vh] flex flex-col rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl"
+                className="bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 w-full sm:max-w-2xl max-h-[90vh] sm:max-h-[80vh] flex flex-col rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl"
               >
                 {/* Header — two-row layout on mobile */}
-                <div className="px-4 pt-4 pb-3 border-b border-white/10 bg-white/5 space-y-3">
+                <div className="px-4 pt-4 pb-3 border-b border-[var(--color-border-val)] bg-slate-50/80 dark:bg-white/[0.03] space-y-3">
                   {/* Row 1: Title + Close */}
                   <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                      <Trash2 className="w-5 h-5 text-red-400 shrink-0" /> Trash Bin
+                    <h3 className="text-lg font-bold text-[var(--foreground)] flex items-center gap-2">
+                      <Trash2 className="w-5 h-5 text-red-500 shrink-0" /> Trash Bin
                       {trashFiles.length > 0 && (
-                        <span className="text-xs font-normal text-gray-400 bg-white/5 px-2 py-0.5 rounded-full border border-white/10">
+                        <span className="text-xs font-normal text-[var(--color-muted-val)] bg-slate-100 dark:bg-white/5 px-2 py-0.5 rounded-full border border-[var(--color-border-val)]">
                           {trashFiles.length} items
                         </span>
                       )}
                     </h3>
                     <button onClick={() => { setShowTrash(false); setSelectedTrash(new Set()); }}
-                      className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all shrink-0">
+                      className="p-2 text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-200/70 dark:hover:bg-white/10 rounded-full transition-all shrink-0 cursor-pointer">
                       <X className="w-5 h-5" />
                     </button>
                   </div>
@@ -3000,18 +3278,20 @@ function AdminFilesContent() {
                 {/* File List */}
                 <div className="flex-1 overflow-y-auto p-3 space-y-2 no-scrollbar">
                   {loadingTrash ? (
-                    <div className="py-20 flex flex-col items-center justify-center text-white space-y-3">
-                      <div className="relative flex items-center justify-center">
-                        <div className="w-12 h-12 border-4 border-red-500/20 border-t-red-500 rounded-full animate-spin"></div>
-                        <CloudLogo size={24} className="absolute animate-pulse" />
-                      </div>
-                      <div className="text-center">
-                        <p className="text-sm font-bold text-white tracking-tight">Fetching Trash Bin...</p>
-                        <p className="text-xs text-gray-400 mt-0.5">Loading deleted items</p>
-                      </div>
+                    <div className="space-y-2.5 py-2">
+                      {Array.from({ length: 4 }).map((_, idx) => (
+                        <div key={idx} className="p-3 border border-[var(--color-border-val)] rounded-2xl flex items-center gap-3">
+                          <div className="w-4 h-4 rounded glass-shimmer shrink-0" />
+                          <div className="w-8 h-8 rounded-lg glass-shimmer shrink-0" />
+                          <div className="flex-1 space-y-1.5">
+                            <div className="h-3.5 w-1/2 rounded glass-shimmer" />
+                            <div className="h-2.5 w-1/4 rounded glass-shimmer" />
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   ) : (!Array.isArray(trashFiles) || trashFiles.length === 0) ? (
-                    <div className="py-20 text-center text-gray-500 italic">Trash is empty</div>
+                    <div className="py-20 text-center text-[var(--color-muted-val)] italic">Trash is empty</div>
                   ) : (
                     trashFiles.map((file) => {
                       if (!file || !file.id) return null;
@@ -3020,8 +3300,8 @@ function AdminFilesContent() {
                         : 'N/A';
                       return (
                         <div key={file.id}
-                          className={`p-3 border rounded-2xl flex items-center gap-3 cursor-pointer transition-all active:scale-[0.98]
-                          ${selectedTrash.has(file.id) ? 'border-purple-500/50 bg-purple-500/10' : 'bg-white/5 border-white/5 hover:bg-white/10'}`}
+                          className={`p-3 border rounded-2xl flex items-center gap-3 cursor-pointer transition-all active:scale-[0.99]
+                          ${selectedTrash.has(file.id) ? 'border-purple-500/50 bg-purple-500/10' : 'bg-slate-50/80 dark:bg-white/5 border-[var(--color-border-val)] hover:bg-slate-100 dark:hover:bg-white/10'}`}
                           onClick={() => {
                             const next = new Set(selectedTrash);
                             if (next.has(file.id)) next.delete(file.id);
@@ -3031,7 +3311,7 @@ function AdminFilesContent() {
 
                           {/* Checkbox */}
                           <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all
-                          ${selectedTrash.has(file.id) ? 'bg-purple-500 border-purple-500' : 'border-white/20'}`}>
+                          ${selectedTrash.has(file.id) ? 'bg-purple-500 border-purple-500' : 'border-[var(--color-border-val)]'}`}>
                             {selectedTrash.has(file.id) && <Check className="w-3 h-3 text-white" />}
                           </div>
 
@@ -3040,8 +3320,8 @@ function AdminFilesContent() {
 
                           {/* Name + Date */}
                           <div className="flex-1 min-w-0">
-                            <p className="text-white text-sm font-medium break-words">{file.name || 'Untitled'}</p>
-                            <p className="text-[10px] text-gray-500">{fileDate}</p>
+                            <p className="text-[var(--foreground)] text-sm font-medium break-words">{file.name || 'Untitled'}</p>
+                            <p className="text-[10px] text-[var(--color-muted-val)]">{fileDate}</p>
                           </div>
 
                           {/* Actions */}

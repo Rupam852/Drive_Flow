@@ -4,7 +4,7 @@ export interface IUser extends Document {
     email: string;
     passwordHash: string;
     role: 'admin' | 'user';
-    status: 'pending' | 'approved' | 'rejected';
+    status: 'pending' | 'approved' | 'rejected' | 'suspended';
     isEmailVerified: boolean;
     emailVerificationOtp?: string;
     otpExpires?: Date;

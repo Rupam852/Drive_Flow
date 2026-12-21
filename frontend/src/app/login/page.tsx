@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { getDeviceMetadata } from '@/lib/deviceInfo';
 import LoadingScreen from '@/components/LoadingScreen';
-import ThemeToggle from '@/components/ThemeToggle';
+import AuthShell from '@/components/AuthShell';
 import { isSessionExpired, clearExpiredSession } from '@/hooks/useInactivityTimeout';
 
 export default function LoginPage() {
@@ -59,6 +59,7 @@ export default function LoginPage() {
     checkAuth();
     router.prefetch('/user/dashboard');
     router.prefetch('/admin/dashboard');
+    api.get('/auth/ping').catch(() => {});
 
     if (!isNative) {
       const id = 'google-jssdk';
@@ -256,47 +257,17 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full min-w-full flex items-center justify-center p-4 bg-gradient-dynamic relative overflow-hidden">
-      {/* Theme Toggle Top Right */}
-      <div className="absolute top-4 right-4 z-50">
-        <ThemeToggle />
-      </div>
-
-      {/* Animated Aurora Glass Mesh */}
-      <motion.div
-        animate={{ x: [0, 24, 0], y: [0, -18, 0], scale: [1, 1.08, 1] }}
-        transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute top-[-12%] left-[-10%] w-[45%] h-[45%] bg-purple-600 rounded-full blur-[130px] opacity-30 pointer-events-none z-0 touch-none"
-      />
-      <motion.div
-        animate={{ x: [0, -24, 0], y: [0, 20, 0], scale: [1, 1.1, 1] }}
-        transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute bottom-[-12%] right-[-10%] w-[45%] h-[45%] bg-cyan-500 rounded-full blur-[130px] opacity-20 pointer-events-none z-0 touch-none"
-      />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[35%] h-[35%] bg-pink-500 rounded-full blur-[140px] opacity-15 pointer-events-none z-0 touch-none" />
-
-      {/* Card wrapper */}
-      <div className="relative z-10 flex flex-col items-center w-full max-w-[400px]">
-
-      <motion.div 
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.2 }}
-        className="glass-card liquid-spotlight w-full p-7 sm:p-8 rounded-[1.75rem] shadow-2xl border border-white/10"
-      >
-        <div className="text-center mb-6">
-          <div className="w-14 h-14 bg-[var(--color-primary)] rounded-2xl mx-auto mb-3.5 flex items-center justify-center shadow-lg shadow-purple-500/25">
-            <Lock className="text-white w-7 h-7" />
-          </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Welcome Back</h1>
-          <p className="text-sm text-[var(--color-muted)] mt-1">Sign in to access your files</p>
+    <AuthShell>
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-[var(--foreground)] tracking-tight">Welcome back</h1>
+          <p className="text-xs sm:text-sm text-[var(--color-muted-val)] mt-1">Sign in to access your DriveFlow workspace</p>
         </div>
 
         {error && (
           <motion.div 
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            className="bg-red-500/10 border border-red-500/40 text-red-200 px-4 py-3 rounded-xl mb-5 flex items-start gap-3 text-xs sm:text-sm"
+            className="bg-red-500/10 border border-red-500/40 text-red-600 dark:text-red-200 px-4 py-3 rounded-xl mb-5 flex items-start gap-3 text-xs sm:text-sm"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <p>{error}</p>
@@ -305,15 +276,15 @@ export default function LoginPage() {
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5 ml-0.5">Email</label>
+            <label className="block text-xs font-semibold text-[var(--foreground)] mb-1.5 ml-0.5">Email</label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                <Mail className="h-4 w-4 text-gray-400" />
+                <Mail className="h-4 w-4 text-[var(--color-muted-val)]" />
               </div>
               <input
                 type="email"
                 required
-                className="block w-full pl-10 pr-3.5 py-2.5 sm:py-3 bg-black/25 border border-white/10 rounded-xl text-white text-xs sm:text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
+                className="block w-full pl-10 pr-3.5 py-2.5 sm:py-3 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-[var(--input-text)] text-xs sm:text-sm placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
                 placeholder="Enter your email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -322,15 +293,15 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5 ml-0.5">Password</label>
+            <label className="block text-xs font-semibold text-[var(--foreground)] mb-1.5 ml-0.5">Password</label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                <Lock className="h-4 w-4 text-gray-400" />
+                <Lock className="h-4 w-4 text-[var(--color-muted-val)]" />
               </div>
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
-                className="block w-full pl-10 pr-10 py-2.5 sm:py-3 bg-black/25 border border-white/10 rounded-xl text-white text-xs sm:text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
+                className="block w-full pl-10 pr-10 py-2.5 sm:py-3 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-[var(--input-text)] text-xs sm:text-sm placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition-all"
                 placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -338,7 +309,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-white transition-colors"
+                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[var(--color-muted-val)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -346,7 +317,7 @@ export default function LoginPage() {
           </div>
 
           <div className="flex items-center justify-end">
-            <Link href="/forgot-password" className="text-xs font-medium text-[var(--color-primary)] hover:text-blue-300 transition-colors">
+            <Link href="/forgot-password" className="text-xs font-medium text-[var(--color-primary)] hover:opacity-80 transition-opacity">
               Forgot password?
             </Link>
           </div>
@@ -356,16 +327,16 @@ export default function LoginPage() {
             whileTap={{ scale: 0.98 }}
             type="submit"
             disabled={isSubmitting}
-            className="w-full py-3 px-4 bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 active:scale-95"
+            className="w-full py-3 px-4 bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] !text-white rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 active:scale-95 cursor-pointer"
           >
             {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sign In'}
           </motion.button>
         </form>
 
         <div className="relative flex py-1 items-center justify-center my-3">
-          <div className="flex-grow border-t border-white/10"></div>
-          <span className="flex-shrink mx-3 text-gray-500 text-xs">or</span>
-          <div className="flex-grow border-t border-white/10"></div>
+          <div className="flex-grow border-t border-[var(--color-border-val)]"></div>
+          <span className="flex-shrink mx-3 text-[var(--color-muted-val)] text-xs">or</span>
+          <div className="flex-grow border-t border-[var(--color-border-val)]"></div>
         </div>
 
         {isNativeApp ? (
@@ -415,30 +386,32 @@ export default function LoginPage() {
           </div>
         )}
 
-        <p className="mt-5 text-center text-xs sm:text-sm text-gray-400">
-          Don't have an account?{' '}
-          <Link href="/register" className="text-white font-semibold hover:text-[var(--color-primary)] transition-colors">
-            Register here
+        <p className="mt-5 text-center text-xs sm:text-sm text-[var(--color-muted-val)]">
+          Don&apos;t have an account?{' '}
+          <Link href="/register" className="text-[var(--color-primary)] font-semibold hover:opacity-80 transition-opacity">
+            Create one
           </Link>
         </p>
-      </motion.div>
 
-      </div> {/* end Card wrapper */}
       {/* Rejection / Pending Popup */}
       {showPopup && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }}
+            initial={{ scale: 0.94, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="glass-card w-[90vw] sm:max-w-md p-5 sm:p-8 rounded-3xl text-center"
+            className="bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 w-[90vw] sm:max-w-md p-6 rounded-3xl text-center shadow-2xl space-y-4"
           >
-            <AlertCircle className="w-12 h-12 text-yellow-400 mx-auto mb-4" />
-            <h3 className="text-xl font-semibold text-white mb-2">Notice</h3>
-            <p className="text-gray-300 mb-6">{showPopup.message}</p>
-            <div className="flex gap-3 justify-center flex-wrap">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/25 text-amber-500 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-[var(--foreground)]">Account Notice</h3>
+              <p className="text-xs sm:text-sm text-[var(--color-muted-val)] mt-1 leading-relaxed">{showPopup.message}</p>
+            </div>
+            <div className="flex gap-2.5 justify-center flex-wrap pt-1">
               <button 
                 onClick={() => setShowPopup(null)}
-                className="px-4 py-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-[var(--foreground)] hover:bg-slate-200 dark:hover:bg-white/15 text-xs font-semibold transition-colors cursor-pointer"
               >
                 Close
               </button>
@@ -452,7 +425,6 @@ export default function LoginPage() {
                       router.push(`/register?email=${encodeURIComponent(showPopup.email || '')}&verify=true`);
                     } catch (err: any) {
                       if (err.response?.status === 429) {
-                        // Rate limit active - still proceed to verification screen where countdown timer runs
                         router.push(`/register?email=${encodeURIComponent(showPopup.email || '')}&verify=true`);
                       } else {
                         alert(err.response?.data?.message || 'Failed to resend OTP');
@@ -460,11 +432,11 @@ export default function LoginPage() {
                       }
                     }
                   }}
-                  className="px-4 py-2 rounded-lg bg-[var(--color-secondary)] text-white hover:bg-sky-600 transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 !text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {isSendingVerifyOtp ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Sending OTP...</span>
                     </>
                   ) : (
@@ -474,7 +446,7 @@ export default function LoginPage() {
               )}
               <a 
                 href={`mailto:rupambairagya08@gmail.com?subject=${showPopup.message.includes('rejected') ? 'Rejected Profile Inquiry' : 'Approval Request'}`}
-                className="px-4 py-2 rounded-lg bg-[var(--color-primary)] text-white hover:bg-blue-600 transition-colors"
+                className="px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] !text-white text-xs font-semibold transition-colors"
               >
                 Contact Admin
               </a>
@@ -482,6 +454,6 @@ export default function LoginPage() {
           </motion.div>
         </div>
       )}
-    </div>
+    </AuthShell>
   );
 }

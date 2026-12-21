@@ -176,6 +176,8 @@ export default function AdminNotificationsPage() {
   const [auditSearch, setAuditSearch] = useState('');
 
   // UI Controls
+  const [workspaceTab, setWorkspaceTab] = useState<'compose' | 'history'>('compose');
+  const [previewMode, setPreviewMode] = useState<'email' | 'inapp'>('email');
   const [activeTab, setActiveTab] = useState<'compose' | 'preview'>('compose');
   const [searchQuery, setSearchQuery] = useState('');
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -953,71 +955,137 @@ export default function AdminNotificationsPage() {
     }
   };
 
+  // Dismiss active modal on Escape key (Platform Controls / Light Dismiss)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showFileNameModal) { setShowFileNameModal(false); return; }
+      if (showVersionModal) { setShowVersionModal(false); return; }
+      if (showConfirmModal) { setShowConfirmModal(false); return; }
+      if (deliveryReport) { setDeliveryReport(null); return; }
+      if (auditingNotif) { setAuditingNotif(null); return; }
+      if (showGmailModal) { setShowGmailModal(false); return; }
+      if (showAiModal) { setShowAiModal(false); return; }
+      if (userDropdownOpen) { setUserDropdownOpen(false); return; }
+      if (linkDropdownOpen) { setLinkDropdownOpen(false); }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showFileNameModal, showVersionModal, showConfirmModal, deliveryReport, auditingNotif, showGmailModal, showAiModal, userDropdownOpen, linkDropdownOpen]);
+
+  // Auto-dismiss status toast after 4 seconds
+  useEffect(() => {
+    if (!resultStatus) return;
+    const timer = setTimeout(() => setResultStatus(null), 4000);
+    return () => clearTimeout(timer);
+  }, [resultStatus]);
+
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-16">
-      {/* Top Banner & Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 mb-1">
-            <div className="w-9 h-9 rounded-xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-500/20">
-              <Bell className="w-5 h-5" />
-            </div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Notification & Announcement Hub
-            </h1>
+      {/* Clean SaaS Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-500/20 to-indigo-500/15 text-purple-400 flex items-center justify-center border border-purple-500/25 shrink-0">
+            <Bell className="w-5 h-5" />
           </div>
-          <p className="text-sm text-slate-500 dark:text-gray-400">
-            Dispatch announcements via In-App Bell Notification and Email to all users or individual recipients.
-          </p>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--foreground)] tracking-tight">
+              Notifications
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--color-muted-val)]">
+              Send In-App alerts or verified emails, and track live read status.
+            </p>
+          </div>
         </div>
 
-        {/* Quick User Counter Pill */}
-        <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
-          <div className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-gray-300">
-            <Users className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-            <span>{loadingUsers ? 'Loading...' : `${users.length} Registered Users`}</span>
+        {/* Right Controls: Workspace Switcher + User Count + Refresh */}
+        <div className="flex items-center gap-2.5 flex-wrap justify-between sm:justify-end">
+          <div className="inline-flex items-center p-1 rounded-2xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)]">
+            <button
+              type="button"
+              onClick={() => setWorkspaceTab('compose')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                workspaceTab === 'compose'
+                  ? 'bg-purple-600 !text-white shadow-sm shadow-purple-500/20'
+                  : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Compose</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspaceTab('history')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                workspaceTab === 'history'
+                  ? 'bg-purple-600 !text-white shadow-sm shadow-purple-500/20'
+                  : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <CheckCheck className="w-3.5 h-3.5" />
+              <span>Sent & Tracking</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-full tabular-nums ${
+                  workspaceTab === 'history' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-white/10 text-[var(--color-muted-val)]'
+                }`}
+              >
+                {adminNotifications.length}
+              </span>
+            </button>
           </div>
-          <button
-            onClick={() => {
-              fetchUsers();
-              fetchAdminNotifications();
-            }}
-            disabled={loadingUsers}
-            className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
-            title="Refresh data"
-          >
-            <RefreshCw className={`w-4 h-4 ${loadingUsers ? 'animate-spin text-purple-500' : ''}`} />
-          </button>
+
+          <div className="inline-flex items-center gap-2">
+            <span className="px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)] inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)] tabular-nums">
+              <Users className="w-3.5 h-3.5 text-purple-400" />
+              <span>{loadingUsers ? '…' : users.length}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                fetchUsers();
+                fetchAdminNotifications();
+              }}
+              disabled={loadingUsers || loadingAdminNotifs}
+              className="p-2 rounded-xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
+              title="Refresh data"
+              aria-label="Refresh notifications data"
+            >
+              <RefreshCw className={`w-4 h-4 ${loadingUsers || loadingAdminNotifs ? 'animate-spin text-purple-500' : ''}`} />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Status Feedback Banner */}
+      {/* Floating Status Toast */}
       <AnimatePresence>
         {resultStatus && (
           <motion.div
-            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: -20, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.98 }}
-            className={`p-4 rounded-2xl border flex items-start gap-3 shadow-sm ${
+            exit={{ opacity: 0, y: -20, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className={`fixed top-20 right-4 left-4 sm:left-auto sm:w-96 z-[150] p-3.5 rounded-2xl border backdrop-blur-xl shadow-2xl flex items-start gap-3 ${
               resultStatus.type === 'success'
-                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
-                : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-500/30 text-rose-800 dark:text-rose-200'
+                ? 'bg-emerald-50/95 dark:bg-emerald-950/90 border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+                : 'bg-rose-50/95 dark:bg-rose-950/90 border-rose-500/40 text-rose-800 dark:text-rose-200'
             }`}
           >
             {resultStatus.type === 'success' ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
             ) : (
-              <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <AlertCircle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
             )}
-            <div className="flex-1 text-sm">
+            <div className="flex-1 text-xs sm:text-sm min-w-0">
               <p className="font-semibold">{resultStatus.text}</p>
-              {resultStatus.details && (
-                <p className="text-xs opacity-90 mt-1">{resultStatus.details}</p>
-              )}
+              {resultStatus.details && <p className="text-xs opacity-85 mt-0.5">{resultStatus.details}</p>}
             </div>
             <button
+              type="button"
               onClick={() => setResultStatus(null)}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1"
+              aria-label="Dismiss status message"
+              className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1025,1180 +1093,765 @@ export default function AdminNotificationsPage() {
         )}
       </AnimatePresence>
 
-      {/* Dispatch Channels & Target Audience */}
-      <div className="bg-white dark:bg-[#0f111a] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-        {/* Step 1: Channels Selection */}
-        <div>
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-gray-400 mb-2 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-            1. Select Delivery Channels
-          </h3>
-          <div className="flex items-center gap-3 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setSendInApp(!sendInApp)}
-              className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl border text-xs transition-all cursor-pointer ${
-                sendInApp
-                  ? 'bg-emerald-50/90 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-500 text-slate-900 dark:text-white shadow-xs ring-1 ring-emerald-500/30'
-                  : 'bg-white dark:bg-white/[0.02] border-slate-300 dark:border-white/10 text-slate-600 dark:text-gray-400 hover:border-slate-400'
-              }`}
-            >
-              <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                sendInApp ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-400 bg-white dark:border-gray-600 dark:bg-white/5'
-              }`}>
-                {sendInApp && <Check className="w-3 h-3 text-white stroke-[3]" />}
-              </div>
-              <Bell className={`w-4 h-4 ${sendInApp ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-gray-500'}`} />
-              <span className={`font-semibold ${sendInApp ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-gray-400'}`}>
-                In-App Bell Alert (Phone & Web)
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSendEmail(!sendEmail)}
-              className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl border text-xs transition-all cursor-pointer ${
-                sendEmail
-                  ? 'bg-emerald-50/90 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-500 text-slate-900 dark:text-white shadow-xs ring-1 ring-emerald-500/30'
-                  : 'bg-white dark:bg-white/[0.02] border-slate-300 dark:border-white/10 text-slate-600 dark:text-gray-400 hover:border-slate-400'
-              }`}
-            >
-              <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                sendEmail ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-400 bg-white dark:border-gray-600 dark:bg-white/5'
-              }`}>
-                {sendEmail && <Check className="w-3 h-3 text-white stroke-[3]" />}
-              </div>
-              <Mail className={`w-4 h-4 ${sendEmail ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-gray-500'}`} />
-              <span className={`font-semibold ${sendEmail ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-gray-400'}`}>
-                Email Notification (Gmail/Inbox)
-              </span>
-            </button>
-          </div>
-
-          {/* Email Provider Selector when sendEmail is enabled */}
-          {sendEmail && (
-            <div className="mt-3 p-3.5 rounded-2xl bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800/40 space-y-2.5">
-              <div className="flex items-center justify-between flex-wrap gap-1">
-                <span className="text-xs font-bold text-slate-800 dark:text-gray-200 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  Select Email Dispatch Provider:
-                </span>
-                <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800/40">
-                  🛡️ 100% Spam-Free • Primary Inbox Verified
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {/* Brevo Provider Option */}
-                <button
-                  type="button"
-                  onClick={() => setEmailProvider('brevo')}
-                  className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
-                    emailProvider === 'brevo'
-                      ? 'bg-white dark:bg-[#1a1528] border-purple-500 ring-2 ring-purple-500/20 shadow-xs'
-                      : 'bg-white/60 dark:bg-white/5 border-slate-200 dark:border-white/10 hover:border-slate-300'
-                  }`}
-                >
-                  <div className={`w-4 h-4 rounded-full border mt-0.5 flex items-center justify-center shrink-0 ${
-                    emailProvider === 'brevo' ? 'border-purple-600 bg-purple-600 text-white' : 'border-slate-300 dark:border-gray-600'
-                  }`}>
-                    {emailProvider === 'brevo' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">Via Brevo</span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/40">
-                        100% Spam-Free
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-gray-300 truncate mt-0.5 font-medium">
-                      notifications@driveflow.neofilestransfer.site
-                    </p>
-                    <p className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-0.5 font-semibold">
-                      DKIM & SPF Verified • 100% Primary Inbox Guaranteed
-                    </p>
-                  </div>
-                </button>
-
-                {/* Own Gmail SMTP Option */}
-                <button
-                  type="button"
-                  onClick={() => setEmailProvider('gmail')}
-                  className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
-                    emailProvider === 'gmail'
-                      ? 'bg-white dark:bg-[#1a1528] border-purple-500 ring-2 ring-purple-500/20 shadow-xs'
-                      : 'bg-white/60 dark:bg-white/5 border-slate-200 dark:border-white/10 hover:border-slate-300'
-                  }`}
-                >
-                  <div className={`w-4 h-4 rounded-full border mt-0.5 flex items-center justify-center shrink-0 ${
-                    emailProvider === 'gmail' ? 'border-purple-600 bg-purple-600 text-white' : 'border-slate-300 dark:border-gray-600'
-                  }`}>
-                    {emailProvider === 'gmail' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">Via Own Gmail SMTP</span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/40">
-                        100% Spam-Free
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-gray-300 truncate mt-0.5 font-medium">
-                      bott27124@gmail.com
-                    </p>
-                    <p className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-0.5 font-semibold">
-                      Direct Google Transport • 100% Primary Inbox Guaranteed
-                    </p>
-                  </div>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Step 2: Recipient Audience */}
-        <div className="pt-3 border-t border-slate-200 dark:border-white/10">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-gray-400 mb-3 flex items-center gap-1.5">
-            <Send className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-            2. Select Recipient Audience
-          </h3>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {/* Option 1: Broadcast to All */}
-            <button
-              type="button"
-              onClick={() => {
-                setRecipientMode('all');
-                setResultStatus(null);
-              }}
-              className={`flex items-start gap-3 p-3.5 sm:p-4 rounded-xl border text-left transition-all relative cursor-pointer ${
-                recipientMode === 'all'
-                  ? 'bg-emerald-50/90 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-500 text-slate-900 dark:text-white shadow-sm ring-2 ring-emerald-500/20'
-                  : 'bg-white dark:bg-white/[0.02] border-slate-300 dark:border-white/10 text-slate-800 dark:text-gray-300 hover:border-slate-400 hover:bg-slate-50/70 shadow-xs'
-              }`}
-            >
-              <div className={`p-2.5 rounded-xl shrink-0 border transition-colors ${
-                recipientMode === 'all'
-                  ? 'bg-emerald-100 dark:bg-emerald-500/25 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-xs'
-                  : 'bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-600 dark:text-gray-400'
-              }`}>
-                <Users className="w-5 h-5 stroke-[2.2]" />
-              </div>
-              <div className="min-w-0 flex-1 pr-7">
-                <div className="flex flex-wrap items-center gap-1.5 font-bold text-sm text-slate-900 dark:text-white">
-                  <span>All Users</span>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
-                    recipientMode === 'all'
-                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30'
-                      : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-gray-300 border-slate-200 dark:border-white/10'
-                  }`}>
-                    Broadcast
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-gray-400 mt-1 leading-relaxed">
-                  Sends an official notice to all {users.length} verified users at once.
-                </p>
-              </div>
-              {recipientMode === 'all' && (
-                <span className="absolute top-3.5 right-3.5 w-5 h-5 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
-                </span>
-              )}
-            </button>
-
-            {/* Option 2: Single User */}
-            <button
-              type="button"
-              onClick={() => {
-                setRecipientMode('single');
-                setResultStatus(null);
-              }}
-              className={`flex items-start gap-3 p-3.5 sm:p-4 rounded-xl border text-left transition-all relative cursor-pointer ${
-                recipientMode === 'single'
-                  ? 'bg-emerald-50/90 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-500 text-slate-900 dark:text-white shadow-sm ring-2 ring-emerald-500/20'
-                  : 'bg-white dark:bg-white/[0.02] border-slate-300 dark:border-white/10 text-slate-800 dark:text-gray-300 hover:border-slate-400 hover:bg-slate-50/70 shadow-xs'
-              }`}
-            >
-              <div className={`p-2.5 rounded-xl shrink-0 border transition-colors ${
-                recipientMode === 'single'
-                  ? 'bg-emerald-100 dark:bg-emerald-500/25 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-xs'
-                  : 'bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-600 dark:text-gray-400'
-              }`}>
-                <User className="w-5 h-5 stroke-[2.2]" />
-              </div>
-              <div className="min-w-0 flex-1 pr-7">
-                <div className="flex flex-wrap items-center gap-1.5 font-bold text-sm text-slate-900 dark:text-white">
-                  <span>Specific User</span>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
-                    recipientMode === 'single'
-                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30'
-                      : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-gray-300 border-slate-200 dark:border-white/10'
-                  }`}>
-                    Direct
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-gray-400 mt-1 leading-relaxed">
-                  Send a personalized direct message to one particular user.
-                </p>
-              </div>
-              {recipientMode === 'single' && (
-                <span className="absolute top-3.5 right-3.5 w-5 h-5 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
-                </span>
-              )}
-            </button>
-
-            {/* Option 3: Multiple Selected Users */}
-            <button
-              type="button"
-              onClick={() => {
-                setRecipientMode('selected');
-                setResultStatus(null);
-              }}
-              className={`flex items-start gap-3 p-3.5 sm:p-4 rounded-xl border text-left transition-all relative cursor-pointer ${
-                recipientMode === 'selected'
-                  ? 'bg-emerald-50/90 dark:bg-emerald-500/15 border-emerald-500 dark:border-emerald-500 text-slate-900 dark:text-white shadow-sm ring-2 ring-emerald-500/20'
-                  : 'bg-white dark:bg-white/[0.02] border-slate-300 dark:border-white/10 text-slate-800 dark:text-gray-300 hover:border-slate-400 hover:bg-slate-50/70 shadow-xs'
-              }`}
-            >
-              <div className={`p-2.5 rounded-xl shrink-0 border transition-colors ${
-                recipientMode === 'selected'
-                  ? 'bg-emerald-100 dark:bg-emerald-500/25 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-xs'
-                  : 'bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-600 dark:text-gray-400'
-              }`}>
-                <ShieldCheck className="w-5 h-5 stroke-[2.2]" />
-              </div>
-              <div className="min-w-0 flex-1 pr-7">
-                <div className="flex flex-wrap items-center gap-1.5 font-bold text-sm text-slate-900 dark:text-white">
-                  <span>Selected Users</span>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
-                    recipientMode === 'selected'
-                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30'
-                      : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-gray-300 border-slate-200 dark:border-white/10'
-                  }`}>
-                    Custom ({selectedUserIds.length})
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-gray-400 mt-1 leading-relaxed">
-                  Hand-pick multiple users to receive this notification.
-                </p>
-              </div>
-              {recipientMode === 'selected' && (
-                <span className="absolute top-3.5 right-3.5 w-5 h-5 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
-                </span>
-              )}
-            </button>
-          </div>
-
-          {/* User Picker for Single User Mode */}
-          {recipientMode === 'single' && (
-            <div className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-2">
-                Select Target Recipient:
-              </label>
-              <div className="relative" ref={dropdownRef}>
-                <button
-                  type="button"
-                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                  className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-left hover:border-purple-500/50 transition-colors cursor-pointer"
-                >
-                  {currentSingleUser ? (
-                    <div className="flex items-center gap-3">
-                      {currentSingleUser.profilePic ? (
-                        <img
-                          src={currentSingleUser.profilePic}
-                          alt={currentSingleUser.name}
-                          className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-white/10 shrink-0 shadow-xs"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        <div className={`w-8 h-8 rounded-full bg-gradient-to-tr ${getAvatarGradient(currentSingleUser.name)} flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-xs`}>
-                          {currentSingleUser.name.charAt(0).toUpperCase()}
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
-                          {currentSingleUser.name}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-gray-400">
-                          {currentSingleUser.email}
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <span className="text-sm text-slate-400 dark:text-gray-500">
-                      Click to choose a user from the list...
-                    </span>
-                  )}
-                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${userDropdownOpen ? 'rotate-180' : ''}`} />
-                </button>
-
-                {userDropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-2 z-30 bg-white dark:bg-[#121626] border border-slate-200 dark:border-white/15 rounded-2xl shadow-2xl p-3 max-h-72 overflow-y-auto">
-                    <div className="relative mb-2">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                      <input
-                        type="text"
-                        placeholder="Search name or email..."
-                        value={searchQuery}
-                        onChange={e => setSearchQuery(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      {filteredUsers.length === 0 ? (
-                        <p className="text-xs text-center py-4 text-slate-400">No users found.</p>
-                      ) : (
-                        filteredUsers.map(u => (
-                          <button
-                            key={u._id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedUserId(u._id);
-                              setUserDropdownOpen(false);
-                              setSearchQuery('');
-                            }}
-                            className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left transition-colors cursor-pointer ${
-                              selectedUserId === u._id
-                                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-semibold'
-                                : 'hover:bg-slate-100 dark:hover:bg-white/5 text-slate-700 dark:text-gray-200'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5">
-                              {u.profilePic ? (
-                                <img
-                                  src={u.profilePic}
-                                  alt={u.name}
-                                  className="w-7 h-7 rounded-full object-cover border border-slate-200 dark:border-white/10 shrink-0 shadow-xs"
-                                  referrerPolicy="no-referrer"
-                                />
-                              ) : (
-                                <div className={`w-7 h-7 rounded-full bg-gradient-to-tr ${getAvatarGradient(u.name)} flex items-center justify-center text-white text-[11px] font-bold shrink-0 shadow-xs`}>
-                                  {u.name.charAt(0).toUpperCase()}
-                                </div>
-                              )}
-                              <div>
-                                <p className="text-xs font-semibold leading-tight">{u.name}</p>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">{u.email}</p>
-                              </div>
-                            </div>
-                            {selectedUserId === u._id && (
-                              <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                            )}
-                          </button>
-                        ))
-                      )}
-                    </div>
+      {workspaceTab === 'compose' ? (
+        <>
+          {/* Step 1 & 2: Compact Channels + Audience Card */}
+          <div className="glass-card rounded-3xl border border-[var(--glass-card-border)] p-4 sm:p-5 space-y-4">
+            {/* Delivery Channels */}
+            <fieldset className="space-y-2.5">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <legend className="text-xs font-bold uppercase tracking-wider text-[var(--color-muted-val)] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+                  <span>1. Delivery Channels</span>
+                </legend>
+                {sendEmail && (
+                  <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)]">
+                    <span className="text-[10px] font-semibold text-[var(--color-muted-val)] px-2">Provider:</span>
+                    <button
+                      type="button"
+                      onClick={() => setEmailProvider('brevo')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        emailProvider === 'brevo'
+                          ? 'bg-purple-600 !text-white shadow-xs'
+                          : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      Brevo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEmailProvider('gmail')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        emailProvider === 'gmail'
+                          ? 'bg-purple-600 !text-white shadow-xs'
+                          : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      Gmail SMTP
+                    </button>
                   </div>
                 )}
               </div>
-            </div>
-          )}
 
-          {/* User Picker for Multi-Select Mode */}
-          {recipientMode === 'selected' && (
-            <div className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-slate-700 dark:text-gray-300">
-                  Choose Specific Recipients ({selectedUserIds.length} selected):
-                </label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedUserIds(users.map(u => u._id))}
-                    className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                  >
-                    Select All
-                  </button>
-                  <span className="text-slate-300 dark:text-gray-600">|</span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedUserIds([])}
-                    className="text-[11px] font-semibold text-slate-500 dark:text-gray-400 hover:underline cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                </div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <button
+                  type="button"
+                  aria-pressed={sendInApp}
+                  onClick={() => setSendInApp(!sendInApp)}
+                  className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs font-semibold transition-all cursor-pointer ${
+                    sendInApp
+                      ? 'bg-emerald-500/12 border-emerald-500/45 text-[var(--foreground)] ring-1 ring-emerald-500/20'
+                      : 'bg-transparent border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-100/60 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <Bell className={`w-4 h-4 ${sendInApp ? 'text-emerald-500' : ''}`} />
+                  <span>In-App Bell Alert</span>
+                  {sendInApp && <Check className="w-3.5 h-3.5 text-emerald-500 stroke-[2.5]" />}
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={sendEmail}
+                  onClick={() => setSendEmail(!sendEmail)}
+                  className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs font-semibold transition-all cursor-pointer ${
+                    sendEmail
+                      ? 'bg-emerald-500/12 border-emerald-500/45 text-[var(--foreground)] ring-1 ring-emerald-500/20'
+                      : 'bg-transparent border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-100/60 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <Mail className={`w-4 h-4 ${sendEmail ? 'text-emerald-500' : ''}`} />
+                  <span>Email (Inbox)</span>
+                  {sendEmail && <Check className="w-3.5 h-3.5 text-emerald-500 stroke-[2.5]" />}
+                </button>
+              </div>
+            </fieldset>
+
+            {/* Target Audience */}
+            <fieldset className="pt-3.5 border-t border-[var(--color-border-val)] space-y-3">
+              <legend className="text-xs font-bold uppercase tracking-wider text-[var(--color-muted-val)] flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-purple-400" />
+                <span>2. Target Audience</span>
+              </legend>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  aria-pressed={recipientMode === 'all'}
+                  onClick={() => {
+                    setRecipientMode('all');
+                    setResultStatus(null);
+                  }}
+                  className={`flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    recipientMode === 'all'
+                      ? 'bg-purple-500/12 border-purple-500/45 text-[var(--foreground)] ring-1 ring-purple-500/20'
+                      : 'border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-100/60 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    recipientMode === 'all' ? 'bg-purple-500/20 text-purple-400' : 'bg-slate-100 dark:bg-white/5'
+                  }`}>
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-[var(--foreground)]">All Users</p>
+                    <p className="text-[11px] text-[var(--color-muted-val)] truncate">Broadcast to {users.length} users</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={recipientMode === 'single'}
+                  onClick={() => {
+                    setRecipientMode('single');
+                    setResultStatus(null);
+                  }}
+                  className={`flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    recipientMode === 'single'
+                      ? 'bg-purple-500/12 border-purple-500/45 text-[var(--foreground)] ring-1 ring-purple-500/20'
+                      : 'border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-100/60 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    recipientMode === 'single' ? 'bg-purple-500/20 text-purple-400' : 'bg-slate-100 dark:bg-white/5'
+                  }`}>
+                    <User className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-[var(--foreground)]">Single User</p>
+                    <p className="text-[11px] text-[var(--color-muted-val)] truncate">Direct message to 1 person</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={recipientMode === 'selected'}
+                  onClick={() => {
+                    setRecipientMode('selected');
+                    setResultStatus(null);
+                  }}
+                  className={`flex items-center gap-3 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    recipientMode === 'selected'
+                      ? 'bg-purple-500/12 border-purple-500/45 text-[var(--foreground)] ring-1 ring-purple-500/20'
+                      : 'border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-100/60 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    recipientMode === 'selected' ? 'bg-purple-500/20 text-purple-400' : 'bg-slate-100 dark:bg-white/5'
+                  }`}>
+                    <CheckCheck className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-[var(--foreground)]">Multiple Users</p>
+                    <p className="text-[11px] text-[var(--color-muted-val)] truncate">
+                      {selectedUserIds.length > 0 ? `${selectedUserIds.length} selected` : 'Pick specific recipients'}
+                    </p>
+                  </div>
+                </button>
               </div>
 
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Filter users..."
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-white dark:bg-black/30 border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1">
-                {filteredUsers.map(u => {
-                  const isSelected = selectedUserIds.includes(u._id);
-                  return (
-                    <button
-                      key={u._id}
-                      type="button"
-                      onClick={() => toggleSelectUser(u._id)}
-                      className={`flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-emerald-50/90 dark:bg-emerald-500/15 border-emerald-500 text-slate-900 dark:text-white shadow-xs ring-1 ring-emerald-500/30'
-                          : 'bg-white dark:bg-white/[0.02] border-slate-300 dark:border-white/10 text-slate-800 dark:text-gray-300 hover:border-slate-400 hover:bg-slate-50/70 shadow-xs'
-                      }`}
-                    >
-                      <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
-                        isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-400 dark:border-gray-500 bg-white dark:bg-white/5'
-                      }`}>
-                        {isSelected && <Check className="w-3 h-3 stroke-[3] text-white" />}
-                      </div>
-                      {u.profilePic ? (
-                        <img
-                          src={u.profilePic}
-                          alt={u.name}
-                          className="w-6 h-6 rounded-full object-cover border border-slate-200 dark:border-white/10 shrink-0 shadow-xs"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        <div className={`w-6 h-6 rounded-full bg-gradient-to-tr ${getAvatarGradient(u.name)} flex items-center justify-center text-white text-[10px] font-bold shrink-0 shadow-xs`}>
-                          {u.name.charAt(0).toUpperCase()}
+              {/* Single User Picker */}
+              {recipientMode === 'single' && (
+                <div className="pt-2 relative" ref={dropdownRef}>
+                  <button
+                    type="button"
+                    onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                    className="w-full flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 dark:bg-white/[0.03] border border-[var(--color-border-val)] text-left hover:border-purple-500/40 transition-colors cursor-pointer"
+                  >
+                    {currentSingleUser ? (
+                      <div className="flex items-center gap-3 min-w-0">
+                        {currentSingleUser.profilePic ? (
+                          <img
+                            src={currentSingleUser.profilePic}
+                            alt={currentSingleUser.name}
+                            className="w-8 h-8 rounded-full object-cover border border-[var(--color-border-val)] shrink-0"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <div className={`w-8 h-8 rounded-full bg-gradient-to-tr ${getAvatarGradient(currentSingleUser.name)} flex items-center justify-center text-white text-xs font-bold shrink-0`}>
+                            {currentSingleUser.name.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[var(--foreground)] truncate">{currentSingleUser.name}</p>
+                          <p className="text-xs text-[var(--color-muted-val)] truncate">{currentSingleUser.email}</p>
                         </div>
-                      )}
-                      <div className="truncate flex-1">
-                        <p className="text-xs font-bold truncate leading-tight text-slate-900 dark:text-white">{u.name}</p>
-                        <p className="text-[10px] text-slate-600 dark:text-gray-400 truncate font-medium">{u.email}</p>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+                    ) : (
+                      <span className="text-xs sm:text-sm text-[var(--color-muted-val)]">Choose a user from the list...</span>
+                    )}
+                    <ChevronDown className={`w-4 h-4 text-[var(--color-muted-val)] shrink-0 transition-transform ${userDropdownOpen ? 'rotate-180' : ''}`} />
+                  </button>
 
-      {/* Quick Templates Bar */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-gray-400 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-            Quick Template Presets
-          </label>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">Click to fill instant draft</span>
-        </div>
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          {TEMPLATES.map(tmpl => {
-            const isSelected = selectedTemplateName === tmpl.name;
-            return (
-              <button
-                key={tmpl.name}
-                type="button"
-                onClick={() => handleApplyTemplate(tmpl)}
-                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs transition-colors active:scale-95 cursor-pointer shadow-xs ${
-                  isSelected
-                    ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-500/30 font-bold'
-                    : 'bg-white dark:bg-white/5 border-slate-300 dark:border-white/10 text-slate-800 dark:text-gray-200 hover:border-slate-400 hover:bg-slate-50 dark:hover:bg-white/10 font-medium'
-                }`}
-              >
-                {isSelected && <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 stroke-[3] shrink-0" />}
-                <span>{tmpl.name}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Mobile Tab Switcher */}
-      <div className="flex lg:hidden bg-slate-100 dark:bg-white/10 p-1 rounded-xl w-full max-w-xs mx-auto">
-        <button
-          type="button"
-          onClick={() => setActiveTab('compose')}
-          className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all text-center cursor-pointer ${
-            activeTab === 'compose'
-              ? 'bg-white dark:bg-purple-600 text-slate-900 dark:text-white shadow-sm'
-              : 'text-slate-500 dark:text-gray-400'
-          }`}
-        >
-          Compose Form
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('preview')}
-          className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all text-center cursor-pointer ${
-            activeTab === 'preview'
-              ? 'bg-white dark:bg-purple-600 text-slate-900 dark:text-white shadow-sm'
-              : 'text-slate-500 dark:text-gray-400'
-          }`}
-        >
-          Live Preview
-        </button>
-      </div>
-
-      {/* Main Compose & Preview Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Compose Form (7 cols on lg) */}
-        <div className={`lg:col-span-7 bg-white dark:bg-[#0f111a] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 ${
-          activeTab === 'compose' ? 'block' : 'hidden lg:block'
-        }`}>
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-gray-400 flex items-center gap-1.5">
-              <Edit3 className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-              3. Compose Message Content
-            </h3>
-          </div>
-
-          {/* Subject Field */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 dark:text-gray-200 mb-1.5">
-              Subject / Notification Title:
-            </label>
-            <div className="relative">
-              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="e.g. Important Update regarding DriveFlow Storage..."
-                value={subject}
-                onChange={e => setSubject(e.target.value)}
-                maxLength={120}
-                className="w-full pl-10 pr-14 py-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#111422] text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 shadow-xs transition-all font-medium"
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                {subject.length}/120
-              </span>
-            </div>
-          </div>
-
-          {/* Attached Link Input (Delivered in Email Only) */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
-              <label className="text-xs font-bold text-slate-800 dark:text-gray-200 flex items-center gap-1.5">
-                <Link2 className="w-3.5 h-3.5 text-purple-500" />
-                <span>Email Action Link (Included in Email delivery only):</span>
-              </label>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mr-1">Quick Select:</span>
-                <button
-                  type="button"
-                  onClick={() => setAttachedLink('')}
-                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border transition-all cursor-pointer ${
-                    !attachedLink
-                      ? 'bg-slate-200 dark:bg-white/20 text-slate-900 dark:text-white border-slate-300 dark:border-white/30 font-bold'
-                      : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-gray-400 border-slate-200 dark:border-white/10 hover:bg-slate-200/60'
-                  }`}
-                >
-                  None
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://driveflowrupam.vercel.app';
-                    setAttachedLink(`${origin}/user/dashboard`);
-                  }}
-                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border transition-all cursor-pointer ${
-                    attachedLink.includes('/user/dashboard')
-                      ? 'bg-purple-100 dark:bg-purple-500/25 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-500/40 font-bold'
-                      : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-gray-400 border-slate-200 dark:border-white/10 hover:bg-slate-200/60'
-                  }`}
-                >
-                  Dashboard
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttachedLink('https://neofilestransfer.site/download/723586892fd0');
-                  }}
-                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border transition-all cursor-pointer ${
-                    attachedLink.includes('download') || attachedLink.includes('neofilestransfer.site')
-                      ? 'bg-indigo-100 dark:bg-indigo-500/25 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-500/40 font-bold'
-                      : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-gray-400 border-slate-200 dark:border-white/10 hover:bg-slate-200/60'
-                  }`}
-                >
-                  Download URL
-                </button>
-              </div>
-            </div>
-            <div className="relative">
-              <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                type="url"
-                placeholder="No action link attached (Choose None, Dashboard, Download URL, or paste URL)"
-                value={attachedLink}
-                onChange={e => setAttachedLink(e.target.value)}
-                className="w-full pl-10 pr-16 py-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#111422] text-slate-900 dark:text-white placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 shadow-xs transition-all font-mono"
-              />
-              {attachedLink && (
-                <button
-                  type="button"
-                  onClick={() => setAttachedLink('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-red-500 hover:text-red-700 dark:text-red-400 px-2 py-0.5 rounded bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 cursor-pointer"
-                  title="Remove attached link"
-                >
-                  Clear
-                </button>
+                  {userDropdownOpen && (
+                    <div className="absolute top-full left-0 right-0 mt-2 z-30 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xl border border-[var(--glass-card-border)] rounded-2xl shadow-2xl p-3 max-h-72 overflow-y-auto">
+                      <div className="relative mb-2">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-muted-val)]" />
+                        <input
+                          type="search"
+                          placeholder="Search name or email..."
+                          value={searchQuery}
+                          onChange={e => setSearchQuery(e.target.value)}
+                          className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100/80 dark:bg-white/[0.05] border border-[var(--color-border-val)] text-[var(--foreground)] placeholder-[var(--color-muted-val)] focus:outline-none focus:ring-2 focus:ring-purple-500/40"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        {filteredUsers.length === 0 ? (
+                          <p className="text-xs text-center py-4 text-[var(--color-muted-val)]">No users found.</p>
+                        ) : (
+                          filteredUsers.map(u => (
+                            <button
+                              key={u._id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedUserId(u._id);
+                                setUserDropdownOpen(false);
+                                setSearchQuery('');
+                              }}
+                              className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left transition-colors cursor-pointer ${
+                                selectedUserId === u._id
+                                  ? 'bg-purple-500/15 text-purple-400 font-semibold'
+                                  : 'hover:bg-slate-100 dark:hover:bg-white/5 text-[var(--foreground)]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {u.profilePic ? (
+                                  <img src={u.profilePic} alt={u.name} className="w-7 h-7 rounded-full object-cover border border-[var(--color-border-val)] shrink-0" referrerPolicy="no-referrer" />
+                                ) : (
+                                  <div className={`w-7 h-7 rounded-full bg-gradient-to-tr ${getAvatarGradient(u.name)} flex items-center justify-center text-white text-[11px] font-bold shrink-0`}>
+                                    {u.name.charAt(0).toUpperCase()}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold truncate">{u.name}</p>
+                                  <p className="text-[11px] text-[var(--color-muted-val)] truncate">{u.email}</p>
+                                </div>
+                              </div>
+                              {selectedUserId === u._id && <Check className="w-4 h-4 text-purple-400 shrink-0" />}
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
-            </div>
+
+              {/* Multi-Select User Picker */}
+              {recipientMode === 'selected' && (
+                <div className="pt-2 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-semibold text-[var(--foreground)]">
+                      Recipients ({selectedUserIds.length} selected)
+                    </span>
+                    <div className="flex items-center gap-2 text-[11px] font-semibold">
+                      <button type="button" onClick={() => setSelectedUserIds(users.map(u => u._id))} className="text-purple-400 hover:underline cursor-pointer">
+                        Select All
+                      </button>
+                      <span className="text-[var(--color-border-val)]">|</span>
+                      <button type="button" onClick={() => setSelectedUserIds([])} className="text-[var(--color-muted-val)] hover:underline cursor-pointer">
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-muted-val)]" />
+                    <input
+                      type="search"
+                      placeholder="Filter users by name or email..."
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)] text-[var(--foreground)] placeholder-[var(--color-muted-val)] focus:outline-none focus:ring-2 focus:ring-purple-500/40"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-52 overflow-y-auto p-0.5">
+                    {filteredUsers.map(u => {
+                      const isSelected = selectedUserIds.includes(u._id);
+                      return (
+                        <button
+                          key={u._id}
+                          type="button"
+                          onClick={() => toggleSelectUser(u._id)}
+                          className={`flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-purple-500/12 border-purple-500/45 text-[var(--foreground)]'
+                              : 'border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:bg-slate-100/60 dark:hover:bg-white/5'
+                          }`}
+                        >
+                          <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                            isSelected ? 'bg-purple-600 border-purple-600 text-white' : 'border-[var(--color-border-val)]'
+                          }`}>
+                            {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                          </div>
+                          {u.profilePic ? (
+                            <img src={u.profilePic} alt={u.name} className="w-6 h-6 rounded-full object-cover shrink-0" referrerPolicy="no-referrer" />
+                          ) : (
+                            <div className={`w-6 h-6 rounded-full bg-gradient-to-tr ${getAvatarGradient(u.name)} flex items-center justify-center text-white text-[10px] font-bold shrink-0`}>
+                              {u.name.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-[var(--foreground)] truncate">{u.name}</p>
+                            <p className="text-[10px] text-[var(--color-muted-val)] truncate">{u.email}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </fieldset>
           </div>
 
-          {/* Message Body Field */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
-              <label className="text-xs font-bold text-slate-800 dark:text-gray-200">
-                Message Body Text:
-              </label>
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Gemini AI Assistant Button */}
+          {/* Quick Templates Strip */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted-val)] shrink-0 flex items-center gap-1 pr-1">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              Presets:
+            </span>
+            {TEMPLATES.map(tmpl => {
+              const isSelected = selectedTemplateName === tmpl.name;
+              return (
+                <button
+                  key={tmpl.name}
+                  type="button"
+                  onClick={() => handleApplyTemplate(tmpl)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all active:scale-95 cursor-pointer ${
+                    isSelected
+                      ? 'bg-purple-500/15 border-purple-500/45 text-purple-400 font-semibold'
+                      : 'bg-slate-100/70 dark:bg-white/[0.04] border-[var(--color-border-val)] text-[var(--foreground)] hover:bg-slate-200/70 dark:hover:bg-white/10'
+                  }`}
+                >
+                  {isSelected && <Check className="w-3 h-3 text-purple-400 stroke-[2.5] shrink-0" />}
+                  <span>{tmpl.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Mobile Compose/Preview Switcher */}
+          <div className="flex lg:hidden p-1 rounded-2xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)] max-w-xs mx-auto">
+            <button
+              type="button"
+              onClick={() => setActiveTab('compose')}
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+                activeTab === 'compose' ? 'bg-purple-600 !text-white shadow-sm' : 'text-[var(--color-muted-val)]'
+              }`}
+            >
+              Compose
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('preview')}
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+                activeTab === 'preview' ? 'bg-purple-600 !text-white shadow-sm' : 'text-[var(--color-muted-val)]'
+              }`}
+            >
+              Live Preview
+            </button>
+          </div>
+
+          {/* Main Compose + Preview Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left: Compose Form (7 cols) */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendNotification(sendInApp, sendEmail, emailProvider);
+              }}
+              className={`lg:col-span-7 glass-card rounded-3xl border border-[var(--glass-card-border)] p-4 sm:p-6 space-y-4 ${
+                activeTab === 'compose' ? 'block' : 'hidden lg:block'
+              }`}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border-val)]">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--color-muted-val)] flex items-center gap-1.5">
+                  <Edit3 className="w-3.5 h-3.5 text-purple-400" />
+                  <span>3. Compose Message</span>
+                </h2>
                 <button
                   type="button"
                   onClick={() => handleOpenAiModal(message.trim() ? 'polish' : 'draft')}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-lg border transition-all cursor-pointer active:scale-95 shadow-xs bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white border-purple-400/40 ring-2 ring-purple-500/20"
-                  title="Draft or Polish notification with Gemini AI"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 !text-white shadow-sm transition-all active:scale-95 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 animate-pulse text-amber-300" />
-                  <span>✨ Gemini AI</span>
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Gemini AI</span>
                 </button>
+              </div>
 
-                {(selectedTemplateName?.includes('File Upload') || message.includes('[File Name]') || subject.includes('[File Name]')) && (
-                  <button
-                    type="button"
-                    onClick={handleOpenFileNameModal}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all cursor-pointer active:scale-95 shadow-xs bg-purple-50 dark:bg-purple-500/10 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-500/30 hover:bg-purple-100"
-                    title="Set or replace [File Name] in message draft"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>+ Set File Name</span>
-                  </button>
-                )}
+              {/* Subject */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="notif-subject" className="text-xs font-semibold text-[var(--foreground)]">
+                    Subject / Title <span aria-hidden="true" className="text-rose-400">*</span>
+                  </label>
+                  <span className="text-[10px] text-[var(--color-muted-val)] tabular-nums">{subject.length}/120</span>
+                </div>
+                <input
+                  id="notif-subject"
+                  name="subject"
+                  type="text"
+                  required
+                  maxLength={120}
+                  placeholder="e.g. DriveFlow Storage & Sync Update"
+                  value={subject}
+                  onChange={e => setSubject(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--color-border-val)] bg-slate-50/70 dark:bg-white/[0.03] text-[var(--foreground)] placeholder-[var(--color-muted-val)] text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/40"
+                />
+              </div>
 
-                {(selectedTemplateName?.includes('App Update') || selectedTemplateName?.includes('New Feature') || message.includes('[Version Name]') || subject.includes('[Version Name]')) && (
-                  <button
-                    type="button"
-                    onClick={handleOpenVersionModal}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all cursor-pointer active:scale-95 shadow-xs bg-indigo-50 dark:bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-500/30 hover:bg-indigo-100"
-                    title="Set or replace [Version Name] in message draft and subject"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>+ Set Version Name</span>
-                  </button>
-                )}
+              {/* Optional Action Link */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <label htmlFor="notif-link" className="text-xs font-semibold text-[var(--foreground)] flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Action Link</span>
+                    <span className="text-[10px] font-normal text-[var(--color-muted-val)]">(Email CTA)</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setAttachedLink('')}
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border transition-colors cursor-pointer ${
+                        !attachedLink
+                          ? 'bg-purple-500/15 border-purple-500/40 text-purple-400'
+                          : 'border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      None
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://driveflowrupam.vercel.app';
+                        setAttachedLink(`${origin}/user/dashboard`);
+                      }}
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border transition-colors cursor-pointer ${
+                        attachedLink.includes('/user/dashboard')
+                          ? 'bg-purple-500/15 border-purple-500/40 text-purple-400'
+                          : 'border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      Dashboard
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAttachedLink('https://neofilestransfer.site/download/723586892fd0')}
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border transition-colors cursor-pointer ${
+                        attachedLink.includes('download') || attachedLink.includes('neofilestransfer.site')
+                          ? 'bg-purple-500/15 border-purple-500/40 text-purple-400'
+                          : 'border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      Download URL
+                    </button>
+                  </div>
+                </div>
+                <input
+                  id="notif-link"
+                  name="link"
+                  type="url"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="Optional URL (or choose a quick preset above)"
+                  value={attachedLink}
+                  onChange={e => setAttachedLink(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-[var(--color-border-val)] bg-slate-50/70 dark:bg-white/[0.03] text-[var(--foreground)] placeholder-[var(--color-muted-val)] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-purple-500/40"
+                />
+              </div>
 
-                {/* Interactive Link Selector Dropdown */}
-                <div className="relative" ref={linkDropdownRef}>
-                  <button
-                    type="button"
-                    onClick={() => setLinkDropdownOpen(!linkDropdownOpen)}
-                    className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all cursor-pointer active:scale-95 shadow-xs ${
-                      attachedLink
-                        ? 'bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-500/40 ring-1 ring-purple-500/20'
-                        : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-gray-300 border-slate-300 dark:border-white/10 hover:bg-slate-200/70'
-                    }`}
-                    title="Choose an action link option (None, Dashboard, or Download URL)"
-                  >
-                    <Link2 className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                    <span>
-                      {attachedLink.includes('/user/dashboard')
-                        ? '✓ Dashboard Link'
-                        : attachedLink.includes('download') || attachedLink.includes('neofilestransfer.site')
-                        ? '✓ Download URL'
-                        : attachedLink
-                        ? '✓ Custom Link'
-                        : '+ Insert Link'}
-                    </span>
-                    <ChevronDown className={`w-3 h-3 transition-transform ${linkDropdownOpen ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  {linkDropdownOpen && (
-                    <div className="absolute right-0 top-full mt-1.5 z-40 w-56 rounded-xl bg-white dark:bg-[#161a2b] border border-slate-200 dark:border-white/15 shadow-xl p-1.5 text-xs animate-in fade-in zoom-in-95 duration-100">
-                      <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-gray-500">
-                        Choose Action Link (Email)
-                      </div>
-                      
-                      {/* Option 1: None */}
+              {/* Message Body */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <label htmlFor="notif-message" className="text-xs font-semibold text-[var(--foreground)]">
+                    Message <span aria-hidden="true" className="text-rose-400">*</span>
+                  </label>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {(selectedTemplateName?.includes('File') || message.includes('[File Name]') || subject.includes('[File Name]')) && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setAttachedLink('');
-                          setLinkDropdownOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
-                          !attachedLink
-                            ? 'bg-slate-100 dark:bg-white/10 font-bold text-slate-900 dark:text-white'
-                            : 'hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-gray-300'
-                        }`}
+                        onClick={handleOpenFileNameModal}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-500/12 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 cursor-pointer"
                       >
-                        <div className="flex items-center gap-2">
-                          <X className="w-3.5 h-3.5 text-slate-400" />
-                          <span>None (No Link)</span>
-                        </div>
-                        {!attachedLink && <Check className="w-3.5 h-3.5 text-emerald-500 stroke-[3]" />}
+                        <FileText className="w-3 h-3" />
+                        <span>Set File Name</span>
                       </button>
-
-                      {/* Option 2: Dashboard */}
+                    )}
+                    {(selectedTemplateName?.includes('App Update') || selectedTemplateName?.includes('New Feature') || message.includes('[Version Name]') || subject.includes('[Version Name]')) && (
                       <button
                         type="button"
-                        onClick={() => {
-                          const origin = typeof window !== 'undefined' ? window.location.origin : 'https://driveflowrupam.vercel.app';
-                          setAttachedLink(`${origin}/user/dashboard`);
-                          setLinkDropdownOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
-                          attachedLink.includes('/user/dashboard')
-                            ? 'bg-purple-50 dark:bg-purple-500/15 font-bold text-purple-900 dark:text-purple-300'
-                            : 'hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-gray-300'
-                        }`}
+                        onClick={handleOpenVersionModal}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-indigo-500/12 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/20 cursor-pointer"
                       >
-                        <div className="flex items-center gap-2">
-                          <Smartphone className="w-3.5 h-3.5 text-purple-500" />
-                          <span>Dashboard Portal</span>
-                        </div>
-                        {attachedLink.includes('/user/dashboard') && <Check className="w-3.5 h-3.5 text-purple-600 stroke-[3]" />}
+                        <Sparkles className="w-3 h-3" />
+                        <span>Set Version</span>
                       </button>
-
-                      {/* Option 3: Download URL */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAttachedLink('https://neofilestransfer.site/download/723586892fd0');
-                          setLinkDropdownOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
-                          attachedLink.includes('download') || attachedLink.includes('neofilestransfer.site')
-                            ? 'bg-indigo-50 dark:bg-indigo-500/15 font-bold text-indigo-900 dark:text-indigo-300'
-                            : 'hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-gray-300'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <Download className="w-3.5 h-3.5 text-indigo-500" />
-                          <span>App Download URL</span>
-                        </div>
-                        {(attachedLink.includes('download') || attachedLink.includes('neofilestransfer.site')) && (
-                          <Check className="w-3.5 h-3.5 text-indigo-600 stroke-[3]" />
-                        )}
-                      </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
-                  Formatted automatically
-                </span>
+                <textarea
+                  id="notif-message"
+                  name="message"
+                  rows={8}
+                  required
+                  placeholder="Write your announcement or direct message here..."
+                  value={message}
+                  onChange={e => setMessage(e.target.value)}
+                  className="w-full p-3.5 rounded-xl border border-[var(--color-border-val)] bg-slate-50/70 dark:bg-white/[0.03] text-[var(--foreground)] placeholder-[var(--color-muted-val)] text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/40 leading-relaxed resize-y"
+                />
               </div>
-            </div>
 
-            {message.includes('[File Name]') && (
-              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs">
-                <div className="flex items-center gap-1.5 font-medium">
-                  <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>Notice: Please replace <strong>[File Name]</strong> with your uploaded file's actual name.</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleOpenFileNameModal}
-                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold hover:bg-amber-700 transition-colors shrink-0 text-[11px] shadow-xs cursor-pointer"
-                >
-                  Set File Name
-                </button>
-              </div>
-            )}
-
-            {(message.includes('[Version Name]') || subject.includes('[Version Name]')) && (
-              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs">
-                <div className="flex items-center gap-1.5 font-medium">
-                  <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>Notice: Please replace <strong>[Version Name]</strong> with your release version (e.g. vx.0.x).</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleOpenVersionModal}
-                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold hover:bg-amber-700 transition-colors shrink-0 text-[11px] shadow-xs cursor-pointer"
-                >
-                  Set Version Name
-                </button>
-              </div>
-            )}
-            <textarea
-              rows={9}
-              placeholder="Write your announcement or direct message here..."
-              value={message}
-              onChange={e => setMessage(e.target.value)}
-              className="w-full p-3.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#111422] text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 shadow-xs transition-all leading-relaxed resize-none"
-            />
-          </div>
-
-          {/* Action Dispatch Buttons */}
-          <div className="pt-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="text-xs text-slate-600 dark:text-gray-400 flex items-center gap-1.5">
-              <Info className="w-4 h-4 text-purple-500 shrink-0" />
-              <span>
-                Target: <strong className="text-slate-900 dark:text-white font-bold">{recipientCount} user(s)</strong> via {
-                  sendInApp && sendEmail
-                    ? 'Both Selected'
-                    : sendInApp
-                    ? 'Phone & In-App Alert'
-                    : sendEmail
-                    ? 'Email (Gmail App)'
-                    : 'No Channel Selected'
-                }.
-              </span>
-            </div>
-
-            {!sendInApp && !sendEmail ? (
-              /* When NEITHER is selected: show guidance message */
-              <div className="w-full p-3 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-white/[0.02] text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                <Info className="w-4 h-4 text-purple-500 shrink-0" />
-                <span>Please select a delivery channel above: <strong>In-App Bell Alert</strong> (for Phone & App) or <strong>Email Notification</strong> (for Gmail App).</span>
-              </div>
-            ) : (
-              /* When AT LEAST ONE channel is selected (or BOTH) */
-              <div className="flex items-center gap-2.5 w-full sm:w-auto flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSubject('');
-                    setMessage('');
-                    setAttachedLink('');
-                    setSelectedTemplateName(null);
-                    setResultStatus(null);
-                  }}
-                  disabled={isSubmitting || (!subject && !message)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/5 text-slate-700 dark:text-gray-200 hover:bg-slate-100 hover:text-slate-900 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer shadow-xs"
-                >
-                  Clear
-                </button>
-
-                {/* Master Dispatch Button (Smart Route Dispatcher) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSendNotification(sendInApp, sendEmail, emailProvider);
-                  }}
-                  disabled={isSubmitting || recipientCount === 0 || !subject.trim() || !message.trim()}
-                  className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-indigo-700 hover:from-purple-500 hover:to-indigo-600 text-white font-bold text-xs shadow-md shadow-purple-500/25 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
-                  title="Direct delivery via DriveFlow official server"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Sending...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4" />
-                      <span>
-                        {sendInApp && sendEmail
-                          ? `Send Both (Phones & Inbox • ${recipientCount} Users)`
-                          : sendEmail
-                          ? `Send Email to Inboxes (${recipientCount} Users)`
-                          : `Send to Phones & App (${recipientCount} Users)`}
-                      </span>
-                    </>
-                  )}
-                </button>
-
-
-
-
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right: Live Interactive Preview (5 cols on lg) */}
-        <div className={`lg:col-span-5 ${activeTab === 'preview' ? 'block' : 'hidden lg:block'}`}>
-          <div className="sticky top-20 bg-white dark:bg-[#0f111a] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-gray-400 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-                Live Gmail Inbox & App Preview
-              </h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300">
-                100% Real Email Match
-              </span>
-            </div>
-
-            {/* Email Container Mockup - Authentic Gmail App & Inbox Replica */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#f8fafc] text-slate-800 overflow-hidden shadow-sm font-sans text-xs">
-              {/* Authentic Gmail Top Header */}
-              <div className="bg-[#c5221f] text-white p-2.5 px-3 flex items-center justify-between text-[11px] font-medium shadow-xs">
-                <div className="flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-white shrink-0" />
-                  <span className="font-bold tracking-wide">Gmail</span>
-                  <span className="text-[10px] bg-white/20 px-2 py-0.2 rounded-full font-normal">
-                    {sendEmail ? 'Email Channel Active' : 'Preview'}
+              {/* Footer Actions */}
+              <div className="pt-2 border-t border-[var(--color-border-val)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-[var(--color-muted-val)] flex items-center gap-1.5">
+                  <Info className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                  <span>
+                    Target: <strong className="text-[var(--foreground)]">{recipientCount} user(s)</strong>
+                    {sendInApp && sendEmail
+                      ? ' • In-App + Email'
+                      : sendInApp
+                      ? ' • In-App Bell'
+                      : sendEmail
+                      ? ' • Email'
+                      : ' • Select a channel above'}
                   </span>
-                </div>
-                <div className="flex items-center gap-1 text-[10px] text-white/90">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
-                  <span>Verified Safe</span>
-                </div>
-              </div>
+                </p>
 
-              {/* Recipient Target Meta Bar */}
-              <div className="bg-slate-100/90 border-b border-slate-200 p-2.5 flex items-center justify-between text-[11px] text-slate-700">
-                <div className="truncate">
-                  <span className="font-bold text-slate-900">Target: </span>
-                  {recipientMode === 'single' && currentSingleUser
-                    ? `${currentSingleUser.name} <${currentSingleUser.email}>`
-                    : recipientMode === 'selected'
-                    ? `${selectedUserIds.length} Selected Recipients`
-                    : `All Verified Users (${users.length})`}
-                </div>
-                <span className="text-[10px] text-slate-500 shrink-0 font-medium">Safe 15/Batch</span>
-              </div>
-
-              {/* Gmail Reading Pane */}
-              <div className="p-3.5 bg-slate-100/60">
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-                  {/* Subject & Inbox Tags */}
-                  <div className="p-4 border-b border-slate-100">
-                    <div className="flex items-start justify-between gap-2">
-                      <h4 className="text-[15px] font-bold text-slate-900 leading-snug">
-                        {subject.trim() || 'No Subject Specified'}
-                      </h4>
-                      <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                        Inbox
-                      </span>
-                    </div>
-
-                    {/* Sender Details */}
-                    <div className="flex items-center gap-2.5 mt-3 pt-2 border-t border-slate-100/80">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-xs">
-                        {loggedInAdminName ? loggedInAdminName.charAt(0).toUpperCase() : 'R'}
-                      </div>
-                      <div className="min-w-0 flex-1 text-xs">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-bold text-slate-900 truncate">
-                            {loggedInAdminName || 'Rupam'} (Admin)
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-medium shrink-0">Just now</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                          From: {
-                            senderAccount === 'custom' && customSenderEmail.trim()
-                              ? customSenderEmail.trim()
-                              : senderAccount && senderAccount.includes('@')
-                              ? senderAccount
-                              : loggedInAdminEmail || 'admin@gmail.com'
-                          }
-                        </p>
-                        <p className="text-[10px] text-slate-400 truncate">
-                          To: {recipientMode === 'single' && currentSingleUser ? currentSingleUser.email : 'me (BCC Private)'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Email Body: Authentic DriveFlow HTML Email Card */}
-                  <div className="p-3.5 bg-slate-100/70">
-                    <div className="rounded-xl border border-slate-200 overflow-hidden shadow-xs bg-white">
-                      {/* Gradient Header */}
-                      <div className="bg-gradient-to-r from-purple-600 via-indigo-600 to-indigo-700 text-white p-4 text-center shadow-xs">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span className="text-base font-extrabold tracking-tight">DriveFlow</span>
-                          <span className="text-[9px] bg-white/20 text-white font-bold px-1.5 py-0.2 rounded-full uppercase tracking-wider">
-                            Verified
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-purple-100 font-medium mt-0.5">
-                          {loggedInAdminName ? `Message from ${loggedInAdminName}` : 'Official System Notification'}
-                        </p>
-                      </div>
-
-                      {/* Content Area */}
-                      <div className="p-4 space-y-3">
-                        <h5 className="text-[14px] font-bold text-slate-900 leading-snug">
-                          {subject.trim() || 'No Subject Specified'}
-                        </h5>
-                        <p className="text-[11px] text-slate-500">
-                          Hello {recipientMode === 'single' && currentSingleUser ? currentSingleUser.name : 'User'},
-                        </p>
-
-                        {/* Formatted Message Content */}
-                        <div className="text-slate-700 text-xs leading-relaxed whitespace-pre-wrap font-sans py-1">
-                          {message.trim() ? (
-                            message.split(/(\[File Name\]|\[Version Name\])/g).map((part, i) =>
-                              part === '[File Name]' ? (
-                                <span key={i} className="inline-block bg-amber-100 border border-amber-300 text-amber-900 font-bold px-1.5 py-0.5 rounded text-[11px]">
-                                  [File Name]
-                                </span>
-                              ) : part === '[Version Name]' ? (
-                                <span key={i} className="inline-block bg-purple-100 border border-purple-300 text-purple-900 font-bold px-1.5 py-0.5 rounded text-[11px]">
-                                  [Version Name]
-                                </span>
-                              ) : (
-                                part
-                              )
-                            )
-                          ) : (
-                            <span className="text-slate-400 italic">Your composed message content will appear formatted here...</span>
-                          )}
-                        </div>
-
-                        {/* Styled Action Button (if link attached) */}
-                        {attachedLink && (
-                          <div className="py-2 text-center">
-                            <a
-                              href={attachedLink}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md shadow-purple-500/25 transition-all no-underline"
-                            >
-                              <span>
-                                {attachedLink.includes('download') || attachedLink.includes('neofilestransfer.site')
-                                  ? 'Download Update →'
-                                  : attachedLink.includes('dashboard')
-                                  ? 'Open Dashboard →'
-                                  : 'View Details →'}
-                              </span>
-                            </a>
-                            <div className="mt-1.5 text-[10px] text-slate-400 font-mono truncate max-w-xs mx-auto">
-                              {attachedLink}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Notice Box */}
-                        <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[10px] text-slate-500 leading-relaxed">
-                          This automated notification was sent to your registered DriveFlow account.
-                        </div>
-
-                        {/* Sign-off */}
-                        <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 space-y-0.5">
-                          <p className="font-semibold text-slate-600">Regards,</p>
-                          <p className="font-bold text-slate-800">{loggedInAdminName || 'Rupam'} (Operations)</p>
-                        </div>
-                      </div>
-
-                      {/* Footer */}
-                      <div className="p-2.5 bg-slate-50 border-t border-slate-100 text-center text-[10px] text-slate-400">
-                        <p>© {new Date().getFullYear()} DriveFlow Operations. All rights reserved.</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Gmail Reply Bar Mockup */}
-                  <div className="p-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-                    <span className="flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>End-to-End SSL & SPF Verified</span>
-                    </span>
-                    <span className="text-[10px]">Gmail Standard View</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Active In-App Announcements & Real-Time Seen Tracking */}
-      <div className="bg-white dark:bg-[#0f111a] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 flex-wrap gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <CheckCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-              <span>Active In-App Announcements & Seen Tracking</span>
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-gray-400 mt-0.5 font-medium">
-              Track how many users have seen your notifications or recall/delete them with one click.
-            </p>
-          </div>
-          <button
-            onClick={fetchAdminNotifications}
-            disabled={loadingAdminNotifs}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-white/5 border border-slate-300 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-gray-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 shadow-xs transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingAdminNotifs ? 'animate-spin text-purple-500' : ''}`} />
-            <span>Refresh Stats</span>
-          </button>
-        </div>
-
-        {loadingAdminNotifs ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">
-            <RefreshCw className="w-5 h-5 animate-spin text-purple-500" />
-            <p className="text-xs">Loading announcements...</p>
-          </div>
-        ) : adminNotifications.length === 0 ? (
-          <div className="py-10 text-center text-slate-400">
-            <Bell className="w-8 h-8 opacity-40 mx-auto mb-2" />
-            <p className="text-xs font-medium">No active in-app announcements published yet.</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-100 dark:divide-white/5 space-y-1">
-            {adminNotifications.map(item => (
-              <div
-                key={item._id}
-                className="py-3 px-2 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-white/[0.02] transition-colors"
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="font-bold text-xs text-slate-900 dark:text-white leading-tight">
-                      {item.title}
-                    </h4>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-500/20 capitalize">
-                      {item.type}
-                    </span>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                      {new Date(item.createdAt).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-gray-300 mt-1 line-clamp-1 leading-relaxed">
-                    {item.message}
-                  </p>
-                </div>
-
-                {/* Seen Progress Bar & Recall Button */}
-                <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end shrink-0">
-                  {/* Seen Stats (Clickable) */}
+                <div className="flex items-center gap-2 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={() => {
-                      setAuditingNotif(item);
-                      setAuditTab('seen');
-                      setAuditSearch('');
+                      setSubject('');
+                      setMessage('');
+                      setAttachedLink('');
+                      setSelectedTemplateName(null);
+                      setResultStatus(null);
                     }}
-                    className="group text-right cursor-pointer p-2 -my-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-all text-left sm:text-right border border-transparent hover:border-slate-200 dark:hover:border-white/10"
-                    title="Click to view which users have seen this notification"
+                    disabled={isSubmitting || (!subject && !message)}
+                    className="px-4 py-2.5 rounded-xl border border-[var(--color-border-val)] text-xs font-semibold text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-slate-100/60 dark:hover:bg-white/5 transition-colors disabled:opacity-40 cursor-pointer"
                   >
-                    <div className="flex items-center gap-1.5 justify-end">
-                      <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
-                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                        {item.readCount} / {item.targetCount || 1} Seen ({item.seenPercentage}%)
-                      </span>
-                    </div>
-                    <div className="w-32 h-2 bg-slate-200 dark:bg-white/10 border border-slate-300/60 dark:border-transparent rounded-full overflow-hidden mt-1 ml-auto shadow-inner">
-                      <div
-                        className="h-full bg-emerald-600 dark:bg-emerald-500 rounded-full transition-all duration-500"
-                        style={{ width: `${item.seenPercentage}%` }}
-                      />
-                    </div>
-                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1 flex items-center justify-end gap-0.5 opacity-90 group-hover:opacity-100 transition-opacity">
-                      <span>Click to view users</span>
-                      <ArrowRight className="w-2.5 h-2.5 group-hover:translate-x-0.5 transition-transform" />
-                    </p>
+                    Clear
                   </button>
-
-                  {/* Recall / Delete from All Users */}
                   <button
-                    onClick={() => handleDeleteAdminNotification(item._id)}
-                    disabled={deletingId === item._id}
-                    className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-colors border border-rose-200 dark:border-rose-900/30 cursor-pointer shadow-xs"
-                    title="Recall & Delete from all users"
+                    type="submit"
+                    disabled={isSubmitting || (!sendInApp && !sendEmail) || recipientCount === 0}
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 !text-white font-bold text-xs shadow-lg shadow-purple-500/20 active:scale-95 transition-all disabled:opacity-40 cursor-pointer"
                   >
-                    {deletingId === item._id ? (
-                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    {isSubmitting ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Sending...</span>
+                      </>
                     ) : (
-                      <Trash2 className="w-4 h-4" />
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Send Notification</span>
+                      </>
                     )}
                   </button>
                 </div>
               </div>
-            ))}
+            </form>
+
+            {/* Right: Live Preview (5 cols) */}
+            <div className={`lg:col-span-5 ${activeTab === 'preview' ? 'block' : 'hidden lg:block'}`}>
+              <div className="sticky top-20 glass-card rounded-3xl border border-[var(--glass-card-border)] p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border-val)]">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--color-muted-val)] flex items-center gap-1.5">
+                    <Eye className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Live Preview</span>
+                  </h2>
+                  <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)]">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('email')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        previewMode === 'email' ? 'bg-purple-600 !text-white' : 'text-[var(--color-muted-val)]'
+                      }`}
+                    >
+                      Email
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('inapp')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        previewMode === 'inapp' ? 'bg-purple-600 !text-white' : 'text-[var(--color-muted-val)]'
+                      }`}
+                    >
+                      In-App Bell
+                    </button>
+                  </div>
+                </div>
+
+                {previewMode === 'inapp' ? (
+                  <div className="rounded-2xl border border-[var(--color-border-val)] bg-slate-50/70 dark:bg-white/[0.02] p-4 space-y-3">
+                    <div className="flex items-center justify-between text-xs text-[var(--color-muted-val)]">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--foreground)]">
+                        <Bell className="w-3.5 h-3.5 text-purple-400" />
+                        User Bell Notification
+                      </span>
+                      <span className="text-[10px]">Just now</span>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/25 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-[var(--foreground)] truncate">
+                          {subject.trim() || 'Notification Title'}
+                        </p>
+                        <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0" />
+                      </div>
+                      <p className="text-xs text-[var(--color-muted-val)] whitespace-pre-wrap leading-relaxed line-clamp-6">
+                        {message.trim() || 'Your in-app notification message will appear here...'}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#f8fafc] text-slate-800 overflow-hidden shadow-sm font-sans text-xs">
+                    <div className="bg-[#c5221f] text-white p-2.5 px-3 flex items-center justify-between text-[11px] font-medium">
+                      <div className="flex items-center gap-2">
+                        <Mail className="w-4 h-4 text-white shrink-0" />
+                        <span className="font-bold tracking-wide">Gmail</span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[10px] text-white/90">
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+                        Verified
+                      </span>
+                    </div>
+                    <div className="p-3 bg-slate-100/60">
+                      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <div className="h-1 bg-gradient-to-r from-indigo-500 to-purple-500" />
+                        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
+                            <span className="text-sm font-extrabold text-slate-900 tracking-tight">DriveFlow</span>
+                          </div>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                            Cloud Workspace
+                          </span>
+                        </div>
+                        <div className="p-4 space-y-2.5">
+                          <h4 className="text-sm font-bold text-slate-900 leading-snug">
+                            {subject.trim() || 'No Subject Specified'}
+                          </h4>
+                          <p className="text-[11px] text-slate-500">
+                            Hi {recipientMode === 'single' && currentSingleUser ? currentSingleUser.name : 'there'},
+                          </p>
+                          <div className="text-slate-700 text-xs leading-relaxed whitespace-pre-wrap max-h-56 overflow-y-auto">
+                            {message.trim() || 'Your composed email content will appear here...'}
+                          </div>
+                          {attachedLink && (
+                            <div className="pt-2">
+                              <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold text-xs">
+                                {attachedLink.includes('download') ? 'Download Update →' : attachedLink.includes('dashboard') ? 'Open Dashboard →' : 'View Details →'}
+                              </span>
+                            </div>
+                          )}
+                          <p className="text-[10px] text-slate-400 pt-2 border-t border-slate-100">
+                            From: {loggedInAdminName || 'DriveFlow Team'} • To: {recipientMode === 'single' && currentSingleUser ? currentSingleUser.email : `${recipientCount} recipients`}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
-        )}
-      </div>
+        </>
+      ) : (
+        /* Sent & Tracking Tab */
+        <div className="glass-card rounded-3xl border border-[var(--glass-card-border)] p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border-val)] flex-wrap gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
+                <CheckCheck className="w-4 h-4 text-purple-400" />
+                <span>Sent Announcements & Read Tracking</span>
+              </h2>
+              <p className="text-xs text-[var(--color-muted-val)] mt-0.5">
+                Click seen progress to inspect who has read each announcement, or recall it anytime.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchAdminNotifications}
+              disabled={loadingAdminNotifs}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-border-val)] text-xs font-semibold text-[var(--foreground)] hover:bg-slate-100/60 dark:hover:bg-white/5 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingAdminNotifs ? 'animate-spin text-purple-500' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          {loadingAdminNotifs ? (
+            <div className="space-y-3 py-2">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-16 rounded-2xl glass-shimmer" />
+              ))}
+            </div>
+          ) : adminNotifications.length === 0 ? (
+            <div className="py-14 text-center text-[var(--color-muted-val)]">
+              <Bell className="w-8 h-8 opacity-35 mx-auto mb-2" />
+              <p className="text-sm font-medium">No active in-app announcements yet.</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--color-border-val)]">
+              {adminNotifications.map(item => (
+                <div
+                  key={item._id}
+                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-bold text-sm text-[var(--foreground)] truncate">{item.title}</h3>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 border border-purple-500/25 capitalize">
+                        {item.type}
+                      </span>
+                      <span className="text-[11px] text-[var(--color-muted-val)]">
+                        {new Date(item.createdAt).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[var(--color-muted-val)] mt-1 line-clamp-1">{item.message}</p>
+                  </div>
+
+                  <div className="flex items-center gap-3 justify-between sm:justify-end shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuditingNotif(item);
+                        setAuditTab('seen');
+                        setAuditSearch('');
+                      }}
+                      className="text-left sm:text-right p-2 rounded-xl hover:bg-slate-100/70 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5 sm:justify-end text-xs font-bold text-[var(--foreground)]">
+                        <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>{item.readCount} / {item.targetCount || 1} Seen ({item.seenPercentage}%)</span>
+                      </div>
+                      <div className="w-32 h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden mt-1.5 sm:ml-auto">
+                        <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${item.seenPercentage}%` }} />
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAdminNotification(item._id)}
+                      disabled={deletingId === item._id}
+                      aria-label={`Recall ${item.title}`}
+                      className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/25 transition-colors cursor-pointer"
+                      title="Recall & Delete"
+                    >
+                      {deletingId === item._id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Confirmation Modal for All-User Broadcast */}
       <AnimatePresence>
@@ -3364,7 +3017,7 @@ export default function AdminNotificationsPage() {
                   href="/admin/ai-config"
                   className="text-xs text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1 font-semibold"
                 >
-                  <span>Open AI Settings (Change Model or API Key)</span>
+                  <span>Open AI Configuration (Change Model or API Key)</span>
                   <ExternalLink className="w-3 h-3" />
                 </Link>
 
@@ -3462,7 +3115,7 @@ export default function AdminNotificationsPage() {
                       onClick={() => setAiErrorModal(null)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition-colors shadow-xs"
                     >
-                      <span>Open AI Settings</span>
+                      <span>Open AI Configuration</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
@@ -3472,7 +3125,7 @@ export default function AdminNotificationsPage() {
                     <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
                       <li>Ensure your Gemini API key is valid and has remaining quota.</li>
                       <li>Check your network connection and retry.</li>
-                      <li>Visit the AI Settings menu to test your model connection.</li>
+                      <li>Visit the AI Configuration menu to test your model connection.</li>
                     </ul>
                   </div>
                 )}
@@ -3493,152 +3146,6 @@ export default function AdminNotificationsPage() {
         )}
       </AnimatePresence>
 
-      {/* ============================================================== */}
-      {/* FILE NAME INPUT MODAL                                          */}
-      {/* ============================================================== */}
-      <AnimatePresence>
-        {showFileNameModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 10 }}
-              className="bg-white dark:bg-[#121626] border border-slate-200 dark:border-white/10 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden flex flex-col"
-            >
-              <div className="p-4 sm:p-5 border-b bg-purple-50/70 dark:bg-purple-950/20 border-purple-200 dark:border-purple-900/30 flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-xs shrink-0">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                      Enter Synchronized File Name
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Type the file name to display in the notification
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowFileNameModal(false)}
-                  className="p-1.5 rounded-xl text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 transition-all cursor-pointer shadow-xs active:scale-95"
-                  title="Close popup"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <form onSubmit={handleApplyFileName} className="p-5 space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    File Name (e.g. Project_Presentation.pdf, Assets.zip)
-                  </label>
-                  <input
-                    type="text"
-                    autoFocus
-                    value={fileNameInput}
-                    onChange={e => setFileNameInput(e.target.value)}
-                    placeholder="Enter file name..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#111422] text-slate-900 dark:text-white placeholder-slate-400 text-xs focus:outline-hidden focus:ring-2 focus:ring-purple-500 focus:border-purple-500 shadow-xs"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowFileNameModal(false)}
-                    className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-white/20 transition-colors cursor-pointer"
-                  >
-                    Skip
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-md transition-all active:scale-95 cursor-pointer"
-                  >
-                    Apply File Name
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ============================================================== */}
-      {/* VERSION INPUT MODAL                                            */}
-      {/* ============================================================== */}
-      <AnimatePresence>
-        {showVersionModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 10 }}
-              className="bg-white dark:bg-[#121626] border border-slate-200 dark:border-white/10 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden flex flex-col"
-            >
-              <div className="p-4 sm:p-5 border-b bg-indigo-50/70 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-900/30 flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                      Enter App Version Name
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Set the release version tag for users
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowVersionModal(false)}
-                  className="p-1.5 rounded-xl text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 transition-all cursor-pointer shadow-xs active:scale-95"
-                  title="Close popup"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <form onSubmit={handleApplyVersion} className="p-5 space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Version (e.g. 1.0.9 or v2.4.0)
-                  </label>
-                  <input
-                    type="text"
-                    autoFocus
-                    value={versionInput}
-                    onChange={e => setVersionInput(e.target.value)}
-                    placeholder="e.g. 1.0.9"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#111422] text-slate-900 dark:text-white placeholder-slate-400 text-xs focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-xs"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowVersionModal(false)}
-                    className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-white/20 transition-colors cursor-pointer"
-                  >
-                    Skip
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md transition-all active:scale-95 cursor-pointer"
-                  >
-                    Apply Version
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
-

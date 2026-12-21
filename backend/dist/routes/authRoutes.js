@@ -9,7 +9,9 @@ const passwordController_1 = require("../controllers/passwordController");
 const authMiddleware_1 = require("../middleware/authMiddleware");
 const router = express_1.default.Router();
 router.get('/ping', (req, res) => { res.json({ status: 'ok' }); });
-router.get('/session', authMiddleware_1.protect, (req, res) => { res.json({ valid: true }); });
+router.get('/session', authMiddleware_1.protect, (req, res) => {
+    res.json({ valid: true, status: req.user?.status || 'approved' });
+});
 router.get('/app-version', authController_1.getAppVersion);
 router.post('/register', authController_1.registerUser);
 router.post('/login', authController_1.loginUser);

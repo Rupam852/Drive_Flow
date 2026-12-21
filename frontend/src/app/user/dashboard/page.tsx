@@ -50,6 +50,19 @@ let dashboardMemoryCache: {
   userName: string;
 } | null = null;
 
+function getCachedUserDashboard() {
+  if (typeof window === 'undefined' || !dashboardMemoryCache) return null;
+  try {
+    const raw = localStorage.getItem('user');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const uid = parsed?._id || parsed?.id || parsed?.email || '';
+      if (dashboardMemoryCache.userId === uid) return dashboardMemoryCache;
+    }
+  } catch {}
+  return null;
+}
+
 const fmt = (bytes?: string) => {
   if (!bytes || bytes === '0' || isNaN(parseInt(bytes, 10))) return '0 B';
   const b = parseInt(bytes, 10);
@@ -94,15 +107,17 @@ const getItemIcon = (mimeType: string) => {
 };
 
 export default function UserDashboard() {
-  const [stats, setStats] = useState<any>(null);
-  const [quickItems, setQuickItems] = useState<DriveItem[]>([]);
-  const [recentLogs, setRecentLogs] = useState<ActivityItem[]>([]);
+  const initialCache = typeof window !== 'undefined' ? getCachedUserDashboard() : null;
+  const [stats, setStats] = useState<any>(() => initialCache?.stats ?? null);
+  const [quickItems, setQuickItems] = useState<DriveItem[]>(() => initialCache?.quickItems ?? []);
+  const [recentLogs, setRecentLogs] = useState<ActivityItem[]>(() => initialCache?.recentLogs ?? []);
   const [showAllLogs, setShowAllLogs] = useState(false);
   const [clearingLogs, setClearingLogs] = useState(false);
-  const [userName, setUserName] = useState<string>('');
+  const [userName, setUserName] = useState<string>(() => initialCache?.userName ?? '');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [mounted, setMounted] = useState(false);
+  const [loading, setLoading] = useState<boolean>(() => !initialCache);
+  const [mounted, setMounted] = useState<boolean>(() => !!initialCache);
+  const [skipEntranceAnim] = useState<boolean>(() => !!initialCache);
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
 
@@ -121,7 +136,7 @@ export default function UserDashboard() {
         const storedUser = localStorage.getItem('user');
         if (storedUser) {
           const parsed = JSON.parse(storedUser);
-          currentUserId = parsed?._id || parsed?.email || '';
+          currentUserId = parsed?._id || parsed?.id || parsed?.email || '';
           if (parsed?.name) currentFirstName = parsed.name.split(' ')[0];
           if (currentFirstName) setUserName(currentFirstName);
         }
@@ -267,7 +282,7 @@ export default function UserDashboard() {
   );
 
   const motionProps = (delay = 0) =>
-    prefersReducedMotion
+    prefersReducedMotion || skipEntranceAnim
       ? {}
       : {
           initial: { opacity: 0, y: 14 },
@@ -470,7 +485,7 @@ export default function UserDashboard() {
                 <p className="text-xs text-[var(--color-muted-val)]">Breakdown by file category</p>
               </div>
             </div>
-            <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white/5 border border-[var(--color-border-val)] text-[var(--color-muted-val)] tabular-nums">
+            <span className="text-[11px] sm:text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100/90 dark:bg-white/5 border border-[var(--color-border-val)] text-[var(--color-muted-val)] tabular-nums whitespace-nowrap shrink-0">
               {fmt(stats?.used)} / {fmt(stats?.limit)}
             </span>
           </header>
