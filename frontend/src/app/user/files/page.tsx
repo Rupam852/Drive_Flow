@@ -76,6 +76,7 @@ export default function UserFilesPage() {
   const [stats, setStats] = useState<any>(null);
   const [filesNotice, setFilesNotice] = useState<{ enabled: boolean; text: string } | null>(null);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
+  const [openActionMenu, setOpenActionMenu] = useState<{ file: DriveFile; top: number; right: number; openUp: boolean } | null>(null);
 
   useEffect(() => {
     api.get('/files/storage-config')
@@ -433,12 +434,16 @@ export default function UserFilesPage() {
       setShowDownloadModal(false);
     }
 
+    // Open Preparing popup immediately (0ms) before token request
+    setDownloadProgress(-1);
+
     // Get a temporary download token
     let dlToken = '';
     try {
       const res = await api.post('/files/download-token', { fileId: file.id });
       dlToken = res.data.downloadToken;
     } catch (e) {
+      setDownloadProgress(null);
       addToast('Download failed to start', 'error');
       return;
     }
@@ -803,13 +808,16 @@ export default function UserFilesPage() {
       if (isFolder(file)) {
         navigate(file);
       } else {
+        setPreviewToken('');
+        setPreviewVersion(Date.now());
+        setPreviewLoading(true);
+        setPreviewFile(file);
         try {
           const res = await api.post('/files/download-token', { fileId: file.id });
           setPreviewToken(res.data.downloadToken);
-          setPreviewVersion(Date.now());
-          setPreviewLoading(true);
-          setPreviewFile(file);
         } catch (e) {
+          setPreviewFile(null);
+          setPreviewLoading(false);
           addToast('Failed to load preview', 'error');
         }
       }
@@ -1074,11 +1082,33 @@ export default function UserFilesPage() {
                       </td>
                       <td className="px-4 sm:px-6 py-3 text-[var(--color-muted-val)] text-xs sm:text-sm font-medium whitespace-nowrap tabular-nums">{fmt(file.size, isFolder(file))}</td>
                       <td className="px-4 sm:px-6 py-3 text-right">
-                        <button onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const openUp = window.innerHeight - rect.bottom < 160;
+                            setOpenActionMenu((prev) =>
+                              prev?.file.id === file.id
+                                ? null
+                                : {
+                                    file,
+                                    top: openUp ? rect.top - 6 : rect.bottom + 6,
+                                    right: Math.max(12, window.innerWidth - rect.right),
+                                    openUp,
+                                  }
+                            );
+                          }}
                           onPointerDown={(e) => e.stopPropagation()}
-                          aria-label={`Download ${file.name}`}
-                          className="p-2 rounded-xl hover:bg-white/10 text-[var(--color-muted-val)] hover:text-[var(--foreground)] transition-colors">
-                          <Download className="w-4 h-4 sm:w-5 sm:h-5" />
+                          aria-label={`Actions for ${file.name}`}
+                          aria-expanded={openActionMenu?.file.id === file.id}
+                          className={`p-2 rounded-xl transition-colors inline-flex items-center justify-center ${
+                            openActionMenu?.file.id === file.id
+                              ? 'bg-sky-500/20 text-sky-400'
+                              : 'hover:bg-white/10 text-[var(--color-muted-val)] hover:text-[var(--foreground)]'
+                          }`}
+                        >
+                          <MoreVertical className="w-4 h-4 sm:w-5 sm:h-5" />
                         </button>
                       </td>
                     </tr>
@@ -1152,6 +1182,64 @@ export default function UserFilesPage() {
             </div>
           )}
         </div>
+
+        {/* Floating 3-Dot Action Menu (Desktop + Mobile) */}
+        <AnimatePresence>
+          {openActionMenu && (
+            <>
+              <div
+                className="fixed inset-0 z-[110]"
+                onClick={() => setOpenActionMenu(null)}
+                onPointerDown={() => setOpenActionMenu(null)}
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: openActionMenu.openUp ? 6 : -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: openActionMenu.openUp ? 6 : -6 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                onMouseLeave={() => setOpenActionMenu(null)}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: 'fixed',
+                  top: openActionMenu.openUp ? undefined : openActionMenu.top,
+                  bottom: openActionMenu.openUp ? window.innerHeight - openActionMenu.top : undefined,
+                  right: openActionMenu.right,
+                }}
+                className="z-[120] w-44 glass-card border border-[var(--glass-card-border)] rounded-2xl p-1.5 shadow-2xl space-y-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openActionMenu.file;
+                    setOpenActionMenu(null);
+                    handleItemClick(target);
+                  }}
+                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                >
+                  {isFolder(openActionMenu.file) ? (
+                    <Folder className="w-4 h-4 text-amber-400 shrink-0" />
+                  ) : (
+                    <Eye className="w-4 h-4 text-purple-400 shrink-0" />
+                  )}
+                  <span>{isFolder(openActionMenu.file) ? 'Open Folder' : 'View File'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openActionMenu.file;
+                    setOpenActionMenu(null);
+                    handleDownload(target);
+                  }}
+                  className="flex items-center gap-3 w-full px-3 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-white/10 rounded-xl transition-colors"
+                >
+                  <Download className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span>Download</span>
+                </button>
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
 
         {/* Preview Modal */}
         <AnimatePresence>
@@ -1236,7 +1324,7 @@ export default function UserFilesPage() {
                     </div>
                   )}
 
-                  {isImage(previewFile) ? (
+                  {!previewToken ? null : isImage(previewFile) ? (
                     <img
                       loading="lazy"
                       decoding="async"

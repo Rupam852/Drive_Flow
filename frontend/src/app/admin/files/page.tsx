@@ -677,14 +677,17 @@ function AdminFilesContent() {
     } else if (isFolder(file)) {
       navigateToFolder({ id: file.id, name: file.name });
     } else {
+      setPreviewToken('');
+      setPreviewVersion(Date.now());
+      setPreviewLoading(true);
+      setPreviewFile(file);
+      window.history.pushState({ modal: 'preview' }, '');
       try {
         const res = await api.post('/files/download-token', { fileId: file.id });
         setPreviewToken(res.data.downloadToken);
-        setPreviewVersion(Date.now());
-        setPreviewLoading(true);
-        setPreviewFile(file);
-        window.history.pushState({ modal: 'preview' }, '');
       } catch (e) {
+        setPreviewFile(null);
+        setPreviewLoading(false);
         addToast('Failed to load preview', 'error');
       }
     }
@@ -1731,12 +1734,16 @@ function AdminFilesContent() {
       setShowDownloadModal(false);
     }
 
+    // Open Preparing popup immediately (0ms) before token request
+    setDownloadProgress(-1);
+
     // Get a temporary download token
     let dlToken = '';
     try {
       const res = await api.post('/files/download-token', { fileId: file.id });
       dlToken = res.data.downloadToken;
     } catch (e) {
+      setDownloadProgress(null);
       addToast('Download failed to start', 'error');
       return;
     }
@@ -2718,7 +2725,7 @@ function AdminFilesContent() {
                     </div>
                   )}
 
-                  {isImage(previewFile) ? (
+                  {!previewToken ? null : isImage(previewFile) ? (
                     <img
                       src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/files/${previewFile.id}/download?downloadToken=${previewToken}&inline=true&v=${previewVersion}`}
                       alt={previewFile.name}
