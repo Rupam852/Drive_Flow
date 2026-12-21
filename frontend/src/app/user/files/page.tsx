@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle } from 'lucide-react';
+import { Folder, File, Download, Eye, X, ChevronRight, Home, Image, FileText, Film, MoreVertical, Check, Square, Search, ExternalLink, ArrowDown, Loader2, CheckCircle2, XCircle, List, LayoutGrid } from 'lucide-react';
 import api, { getApiUrl } from '@/lib/api';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -339,9 +339,7 @@ export default function UserFilesPage() {
     setSearchQuery('');
     const newPath = [...path, { id: folder.id, name: folder.name }];
     setPath(newPath);
-    const url = new URL(window.location.href);
-    url.searchParams.set('folder', folder.id);
-    window.history.pushState({ path: newPath }, '', url);
+    window.history.pushState({ path: newPath }, '', window.location.pathname);
   };
 
   const breadcrumbNav = (idx: number) => {
@@ -350,9 +348,7 @@ export default function UserFilesPage() {
     setSearchQuery('');
     const newPath = path.slice(0, idx + 1);
     setPath(newPath);
-    const url = new URL(window.location.href);
-    url.searchParams.set('folder', newPath[newPath.length - 1].id);
-    window.history.pushState({ path: newPath }, '', url);
+    window.history.pushState({ path: newPath }, '', window.location.pathname);
     loadFiles(newPath[newPath.length - 1].id, false, false);
   };
 
@@ -818,9 +814,7 @@ export default function UserFilesPage() {
       setSearchQuery('');
       const newPath = path.slice(0, -1);
       setPath(newPath);
-      const url = new URL(window.location.href);
-      url.searchParams.set('folder', newPath[newPath.length - 1].id);
-      window.history.replaceState({ path: newPath }, '', url);
+      window.history.replaceState({ path: newPath }, '', window.location.pathname);
       loadFiles(newPath[newPath.length - 1].id);
       return true;
     }
@@ -855,100 +849,124 @@ export default function UserFilesPage() {
           }
         }}
       >
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-          {/* Left: title + breadcrumb */}
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="min-w-0">
-              <h2 className="text-2xl font-bold text-white">My Files</h2>
-              <div
-                ref={breadcrumbRef}
-                className="flex items-center gap-1 mt-1 overflow-x-auto no-scrollbar max-w-[75vw] sm:max-w-md scroll-smooth py-0.5"
+        {/* Modern Bento Header + Breadcrumbs + View Switcher */}
+        <section className="glass-card rounded-3xl p-4 sm:p-5 border border-[var(--glass-card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--foreground)]">My Files</h2>
+              {!loading && (
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-400 tabular-nums">
+                  {filteredFiles.length} {filteredFiles.length === 1 ? 'item' : 'items'}
+                </span>
+              )}
+            </div>
+            <div
+              ref={breadcrumbRef}
+              className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[82vw] sm:max-w-lg scroll-smooth py-0.5"
+            >
+              {searchQuery ? (
+                <span className="text-xs sm:text-sm text-sky-400 font-medium flex items-center gap-1.5 whitespace-nowrap">
+                  <Search className="w-3.5 h-3.5" /> Search results for &ldquo;{searchQuery}&rdquo;
+                </span>
+              ) : (
+                path.map((p, i) => {
+                  const isLast = i === path.length - 1;
+                  return (
+                    <span key={p.id || i} className="flex items-center gap-1 shrink-0">
+                      {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-[var(--color-muted-val)] opacity-60 shrink-0" />}
+                      <button
+                        onClick={() => breadcrumbNav(i)}
+                        title={p.name || 'Root'}
+                        className={`text-xs sm:text-sm transition-all rounded-xl px-2.5 py-1 flex items-center gap-1.5 max-w-[130px] sm:max-w-[190px]
+                        ${isLast
+                            ? 'bg-sky-500/15 text-sky-400 font-semibold border border-sky-500/25'
+                            : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)] hover:bg-white/5'}`}
+                      >
+                        {i === 0 ? <Home className="w-3.5 h-3.5 shrink-0" /> : null}
+                        <span className="truncate">{i === 0 ? (p.name || 'Root') : p.name}</span>
+                      </button>
+                    </span>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+            <div className="flex bg-white/5 p-1 rounded-2xl border border-[var(--color-border-val)]" role="group" aria-label="View mode">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
+                className={`p-2 rounded-xl transition-colors ${viewMode === 'list' ? 'bg-sky-600 !text-white shadow-sm' : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)]'}`}
               >
-                {searchQuery ? (
-                  <span className="text-xs sm:text-sm text-purple-400 font-medium flex items-center gap-2 whitespace-nowrap">
-                    <Search className="w-4 h-4" /> Search results for "{searchQuery}"
-                  </span>
-                ) : (
-                  path.map((p, i) => {
-                    const isLast = i === path.length - 1;
-                    return (
-                      <span key={p.id || i} className="flex items-center gap-1 shrink-0">
-                        {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500 shrink-0" />}
-                        <button
-                          onClick={() => breadcrumbNav(i)}
-                          title={p.name || 'Root'}
-                          className={`text-xs sm:text-sm transition-all rounded-lg px-2 py-0.5 flex items-center gap-1 max-w-[120px] sm:max-w-[180px]
-                          ${isLast
-                              ? 'bg-purple-500/20 text-purple-300 font-bold border border-purple-500/30'
-                              : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
-                        >
-                          {i === 0 ? <Home className="w-3.5 h-3.5 shrink-0" /> : null}
-                          <span className="truncate">{i === 0 ? (p.name || 'Root') : p.name}</span>
-                        </button>
-                      </span>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Right: view toggle */}
-          <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
-            <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
-              <button onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'list' ? 'bg-white/10 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
-                <MoreVertical className="w-4 h-4 rotate-90" />
+                <List className="w-4 h-4" />
               </button>
-              <button onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'grid' ? 'bg-white/10 text-white' : 'text-gray-500 hover:text-gray-300'}`}>
-                <Square className="w-4 h-4" />
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
+                className={`p-2 rounded-xl transition-colors ${viewMode === 'grid' ? 'bg-sky-600 !text-white shadow-sm' : 'text-[var(--color-muted-val)] hover:text-[var(--foreground)]'}`}
+              >
+                <LayoutGrid className="w-4 h-4" />
               </button>
             </div>
           </div>
-        </div>
+        </section>
 
-
-        {/* Search & Categories */}
-        <div className="flex flex-col md:flex-row gap-4 items-center justify-between mb-2">
+        {/* Search & Category Filter Bar */}
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
           <div className="relative w-full md:max-w-md group">
-            <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-gray-500 group-focus-within:text-purple-400 transition-colors">
+            <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-[var(--color-muted-val)] group-focus-within:text-sky-400 transition-colors">
               <Search className="w-4 h-4" />
             </div>
             <input
               type="text"
-              placeholder="Search files..."
+              placeholder="Search files & folders..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-12 pr-4 py-3 bg-white/5 border border-white/10 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 transition-all outline-none"
+              className="w-full pl-11 pr-10 py-2.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-2xl text-sm text-[var(--input-text)] placeholder-[var(--input-placeholder)] focus:outline-none focus:ring-2 focus:ring-sky-500/40 transition-all"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute inset-y-0 right-3 flex items-center text-[var(--color-muted-val)] hover:text-[var(--foreground)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full md:w-auto pb-1">
+
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full md:w-auto pb-0.5">
             {[
-              { id: 'all', label: 'All', icon: <Home className="w-3 h-3" /> },
-              { id: 'folders', label: 'Folders', icon: <Folder className="w-3 h-3 text-yellow-400" /> },
-              { id: 'images', label: 'Images', icon: <Image className="w-3 h-3" /> },
-              { id: 'docs', label: 'Docs', icon: <FileText className="w-3 h-3" /> },
-              { id: 'videos', label: 'Videos', icon: <Film className="w-3 h-3" /> },
+              { id: 'all', label: 'All', icon: <Home className="w-3.5 h-3.5" /> },
+              { id: 'folders', label: 'Folders', icon: <Folder className="w-3.5 h-3.5 text-amber-400" /> },
+              { id: 'images', label: 'Images', icon: <Image className="w-3.5 h-3.5 text-sky-400" /> },
+              { id: 'docs', label: 'Docs', icon: <FileText className="w-3.5 h-3.5 text-emerald-400" /> },
+              { id: 'videos', label: 'Videos', icon: <Film className="w-3.5 h-3.5 text-purple-400" /> },
             ].map(cat => (
               <button key={cat.id} onClick={() => setActiveCategory(cat.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium transition-all border
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold transition-all border shrink-0
                 ${activeCategory === cat.id
-                    ? 'bg-purple-500 text-white border-purple-400'
-                    : 'bg-white/5 text-gray-400 border-white/5 hover:bg-white/10 hover:border-white/10'}`}>
-                {cat.icon} {cat.label}
+                    ? 'bg-sky-600 !text-white border-sky-500 shadow-sm shadow-sky-500/20'
+                    : 'bg-white/5 text-[var(--color-muted-val)] border-[var(--color-border-val)] hover:bg-white/10 hover:text-[var(--foreground)]'}`}>
+                {cat.icon} <span>{cat.label}</span>
               </button>
             ))}
           </div>
         </div>
 
-        <div className="glass-card rounded-2xl overflow-hidden min-h-[400px]">
+        <div className="glass-card rounded-3xl border border-[var(--glass-card-border)] overflow-hidden min-h-[400px]">
           {loading ? (
             viewMode === 'grid' ? (
               <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 min-h-[400px]">
                 {Array.from({ length: 10 }).map((_, idx) => (
-                  <div key={idx} className="p-4 rounded-3xl border border-white/10 bg-white/[0.03] flex flex-col items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl glass-shimmer" />
+                  <div key={idx} className="p-4 rounded-3xl border border-[var(--color-border-val)] bg-white/[0.03] flex flex-col items-center gap-3">
+                    <div className="w-12 h-12 rounded-2xl glass-shimmer" />
                     <div className="h-3 w-3/4 rounded-md glass-shimmer" />
                     <div className="h-2.5 w-1/2 rounded-md glass-shimmer" />
                   </div>
@@ -957,9 +975,9 @@ export default function UserFilesPage() {
             ) : (
               <div className="p-4 space-y-2.5 min-h-[400px]">
                 {Array.from({ length: 8 }).map((_, idx) => (
-                  <div key={idx} className="flex items-center justify-between p-3 rounded-xl border border-white/5 bg-white/[0.02]">
+                  <div key={idx} className="flex items-center justify-between p-3 rounded-2xl border border-[var(--color-border-val)] bg-white/[0.02]">
                     <div className="flex items-center gap-3 flex-1">
-                      <div className="w-8 h-8 rounded-lg glass-shimmer shrink-0" />
+                      <div className="w-9 h-9 rounded-xl glass-shimmer shrink-0" />
                       <div className="h-3.5 w-44 sm:w-64 rounded-md glass-shimmer" />
                     </div>
                     <div className="h-3 w-14 rounded-md glass-shimmer" />
@@ -968,63 +986,74 @@ export default function UserFilesPage() {
               </div>
             )
           ) : filteredFiles.length === 0 ? (
-            <div className="py-20 text-center text-gray-500 flex flex-col items-center gap-3">
-              <Folder className="w-12 h-12 opacity-20" />
-              <p>{searchQuery ? 'No matches found' : 'This folder is empty'}</p>
+            <div className="py-24 text-center text-[var(--color-muted-val)] flex flex-col items-center gap-3 px-4">
+              <div className="w-16 h-16 rounded-3xl bg-white/5 border border-[var(--color-border-val)] flex items-center justify-center">
+                <Folder className="w-8 h-8 opacity-40" />
+              </div>
+              <p className="text-sm font-medium text-[var(--foreground)]">
+                {searchQuery ? 'No matching files found' : 'This folder is empty'}
+              </p>
+              <p className="text-xs text-[var(--color-muted-val)]">
+                {searchQuery ? 'Try a different search keyword or category.' : 'Items added here will appear automatically.'}
+              </p>
             </div>
           ) : viewMode === 'list' ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead>
-                  <tr className="border-b border-white/10 text-gray-400 text-xs uppercase tracking-wider">
-                    <th className="px-3 sm:px-6 py-4 font-semibold w-full">Name</th>
-                    <th className="px-6 py-4 font-semibold">Size</th>
-                    <th className="px-6 py-4 font-semibold text-right">Action</th>
+                  <tr className="border-b border-[var(--color-border-val)] text-[var(--color-muted-val)] text-[11px] uppercase tracking-wider">
+                    <th className="px-3 sm:px-6 py-3.5 font-semibold w-full">Name</th>
+                    <th className="px-4 sm:px-6 py-3.5 font-semibold">Size</th>
+                    <th className="px-4 sm:px-6 py-3.5 font-semibold text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredFiles.map((file, i) => (
-                    <motion.tr key={file.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.02 }}
+                  {filteredFiles.map((file) => (
+                    <tr key={file.id}
                       onClick={() => handleItemClick(file)}
                       onPointerDown={(e) => handleItemPointerDown(file.id, e)}
                       onPointerMove={handleItemPointerMove}
                       onPointerUp={handleItemPointerUp}
                       onPointerCancel={handleItemPointerUp}
                       onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
-                      className={`border-b border-white/5 hover:bg-white/5 transition-colors group cursor-pointer ${selected.has(file.id) ? 'bg-purple-500/10' : ''}`}>
-                      <td className="px-3 sm:px-6 py-3 sm:py-4 w-full">
-                        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                      className={`border-b border-[var(--color-border-val)] last:border-b-0 hover:bg-white/5 transition-colors group cursor-pointer ${selected.has(file.id) ? 'bg-sky-500/10' : ''}`}>
+                      <td className="px-3 sm:px-6 py-3 sm:py-3.5 w-full">
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                           <button onClick={(e) => { e.stopPropagation(); toggleSelect(file.id); }}
                             onPointerDown={(e) => e.stopPropagation()}
-                            className="mr-1 sm:mr-2 shrink-0">
+                            aria-label={`Select ${file.name}`}
+                            className="mr-0.5 sm:mr-1 shrink-0">
                             {selected.has(file.id)
-                              ? <Check className="w-4 h-4 text-purple-400" />
-                              : <div className="w-4 h-4 border border-white/20 rounded group-hover:border-white/40" />
+                              ? <Check className="w-4 h-4 text-sky-400" />
+                              : <div className="w-4 h-4 border border-[var(--color-border-val)] rounded group-hover:border-sky-400/60 transition-colors" />
                             }
                           </button>
-                          <div className="no-long-press flex items-center gap-2 sm:gap-3 text-white group-hover:text-purple-300 transition-colors text-left flex-1 min-w-0">
-                            <FileIcon file={file} />
+                          <div className="no-long-press flex items-center gap-3 text-[var(--foreground)] group-hover:text-sky-400 transition-colors text-left flex-1 min-w-0">
+                            <div className="w-9 h-9 rounded-xl bg-white/5 border border-[var(--color-border-val)] flex items-center justify-center shrink-0">
+                              <FileIcon file={file} />
+                            </div>
                             <span className="text-sm font-medium truncate flex-1 min-w-0" title={file.name}>{file.name}</span>
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-gray-400 text-sm font-medium whitespace-nowrap">{fmt(file.size, isFolder(file))}</td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-4 sm:px-6 py-3 text-[var(--color-muted-val)] text-xs sm:text-sm font-medium whitespace-nowrap tabular-nums">{fmt(file.size, isFolder(file))}</td>
+                      <td className="px-4 sm:px-6 py-3 text-right">
                         <button onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
                           onPointerDown={(e) => e.stopPropagation()}
-                          className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
-                          <Download className="w-5 h-5" />
+                          aria-label={`Download ${file.name}`}
+                          className="p-2 rounded-xl hover:bg-white/10 text-[var(--color-muted-val)] hover:text-[var(--foreground)] transition-colors">
+                          <Download className="w-4 h-4 sm:w-5 sm:h-5" />
                         </button>
                       </td>
-                    </motion.tr>
+                    </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <div className="p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {filteredFiles.map((file, i) => (
-                <motion.div key={file.id} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}
+            <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-4">
+              {filteredFiles.map((file) => (
+                <div key={file.id}
                   draggable
                   onDragStart={(e: any) => {
                     e.dataTransfer.setData('fileId', file.id);
@@ -1033,16 +1062,16 @@ export default function UserFilesPage() {
                   onDragOver={(e) => {
                     if (file.mimeType === 'application/vnd.google-apps.folder') {
                       e.preventDefault();
-                      e.currentTarget.classList.add('bg-purple-500/20', 'border-purple-500');
+                      e.currentTarget.classList.add('bg-sky-500/15', 'border-sky-500');
                     }
                   }}
                   onDragLeave={(e) => {
-                    e.currentTarget.classList.remove('bg-purple-500/20', 'border-purple-500');
+                    e.currentTarget.classList.remove('bg-sky-500/15', 'border-sky-500');
                   }}
                   onDrop={async (e) => {
                     if (file.mimeType === 'application/vnd.google-apps.folder') {
                       e.preventDefault();
-                      e.currentTarget.classList.remove('bg-purple-500/20', 'border-purple-500');
+                      e.currentTarget.classList.remove('bg-sky-500/15', 'border-sky-500');
                       const draggedId = e.dataTransfer.getData('fileId');
                       if (draggedId && draggedId !== file.id) {
                         handleMove(file.id, [draggedId]);
@@ -1055,34 +1084,34 @@ export default function UserFilesPage() {
                   onPointerUp={handleItemPointerUp}
                   onPointerCancel={handleItemPointerUp}
                   onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
-                  className={`no-long-press relative p-4 rounded-3xl border transition-all cursor-pointer group flex flex-col items-center gap-3 liquid-spotlight
+                  className={`no-long-press relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer group flex flex-col items-center gap-3 liquid-spotlight hover:-translate-y-0.5
                   ${selected.has(file.id)
-                      ? 'bg-purple-500/10 border-purple-500/40 shadow-sm'
-                      : 'bg-white/5 border-white/10 hover:bg-white/10'}`}>
+                      ? 'bg-sky-500/10 border-sky-500/40 shadow-sm'
+                      : 'bg-white/[0.03] border-[var(--color-border-val)] hover:bg-white/[0.07]'}`}>
 
                   {/* Selection Checkbox */}
-                  <div className={`absolute top-2 left-2 z-10 transition-all duration-200 
+                  <div className={`absolute top-2.5 left-2.5 z-10 transition-all duration-150 
                   ${selected.has(file.id) ? 'opacity-100 scale-100' : 'opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100'}`}
                     onPointerDown={e => e.stopPropagation()}
                     onClick={e => { e.stopPropagation(); toggleSelect(file.id); }}>
-                    <div className={`p-1 rounded-md border transition-all
-                    ${selected.has(file.id) ? 'bg-purple-500 border-purple-400' : 'bg-black/40 border-white/10 hover:border-white/30'}`}>
+                    <div className={`p-1 rounded-lg border transition-all
+                    ${selected.has(file.id) ? 'bg-sky-600 border-sky-500' : 'bg-black/30 border-white/15 hover:border-white/30'}`}>
                       {selected.has(file.id)
-                        ? <Check className="w-2.5 h-2.5 text-white stroke-[4px]" />
+                        ? <Check className="w-2.5 h-2.5 !text-white stroke-[4px]" />
                         : <div className="w-2.5 h-2.5" />
                       }
                     </div>
                   </div>
 
-                  <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-white/5">
+                  <div className="w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-[var(--color-border-val)] group-hover:scale-105 transition-transform">
                     <FileIcon file={file} />
                   </div>
-                  <div className="text-center w-full">
-                    <p className="text-white text-xs font-medium break-words mb-1">{file.name}</p>
-                    <p className="text-gray-500 text-[10px] font-medium">{fmt(file.size, isFolder(file))}</p>
+                  <div className="text-center w-full space-y-1">
+                    <p className="text-[var(--foreground)] text-xs font-semibold line-clamp-2 break-words" title={file.name}>{file.name}</p>
+                    <p className="text-[var(--color-muted-val)] text-[10px] font-medium tabular-nums">{fmt(file.size, isFolder(file))}</p>
                   </div>
 
-                </motion.div>
+                </div>
               ))}
             </div>
           )}
