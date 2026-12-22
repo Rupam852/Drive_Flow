@@ -62,24 +62,28 @@ export default {
       }
     }
 
-    // 3. Smart Load Distribution: Route heavy streaming/uploads to Render Heavy, light APIs to Render Primary
+    // 3. Balanced Load Distribution:
+    //    - Heavy streaming/uploads (/download, /bulk-download, /upload) prefer Render Heavy (with Primary failover)
+    //    - All other APIs (Auth, Files, AI Chat, Notifications, Users) are 50/50 load-balanced across both backends
     const isHeavyRoute =
       url.pathname.includes("/download") ||
       url.pathname.includes("/bulk-download") ||
       url.pathname.includes("/upload-proxy") ||
       url.pathname.endsWith("/upload");
 
-    const targets = isHeavyRoute
+    const usePrimaryFirst = !isHeavyRoute && Math.random() < 0.5;
+    const targets = isHeavyRoute || !usePrimaryFirst
       ? [
-          { baseUrl: HEAVY_BACKEND_URL, label: "Render-Heavy" },
+          { baseUrl: HEAVY_BACKEND_URL, label: isHeavyRoute ? "Render-Heavy" : "Render-Heavy-LB" },
           { baseUrl: PRIMARY_BACKEND_URL, label: "Render-Primary-Failover" },
         ]
       : [
-          { baseUrl: PRIMARY_BACKEND_URL, label: "Render-Primary" },
+          { baseUrl: PRIMARY_BACKEND_URL, label: "Render-Primary-LB" },
           { baseUrl: HEAVY_BACKEND_URL, label: "Render-Heavy-Failover" },
         ];
 
     const hasBody = !["GET", "HEAD"].includes(request.method);
+    const retryRequest = hasBody ? request.clone() : null;
 
     // 4. Proxy request with automatic cross-server failover
     let backendResponse;
@@ -94,7 +98,7 @@ export default {
       newHeaders.set("X-Via-Worker", "Cloudflare-DriveFlow-UltraEdge");
 
       try {
-        const reqBody = hasBody ? (i === 0 ? request.clone().body : request.body) : null;
+        const reqBody = hasBody ? (i === 0 ? request.body : retryRequest.body) : null;
         backendResponse = await fetch(backendUrl.toString(), {
           method: request.method,
           headers: newHeaders,
