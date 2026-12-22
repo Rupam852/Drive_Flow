@@ -1400,7 +1400,7 @@ export default function UserFilesPage() {
           )}
         </AnimatePresence>
 
-        <div className="glass-card rounded-3xl border border-[var(--glass-card-border)] overflow-hidden min-h-[260px] sm:min-h-[320px]">
+        <div className="glass-card rounded-2xl border border-[var(--glass-card-border)] overflow-hidden min-h-[260px] sm:min-h-[320px]">
           {loading ? (
             viewMode === 'grid' ? (
               <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-4 min-h-[260px] sm:min-h-[320px] max-h-[calc(100dvh-340px)] sm:max-h-[calc(100dvh-290px)] overflow-hidden">
