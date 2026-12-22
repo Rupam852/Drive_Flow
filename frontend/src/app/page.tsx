@@ -29,7 +29,7 @@ export default function RedirectNoticePage() {
     if (paused) return;
 
     if (secondsLeft <= 0) {
-      window.location.href = primaryUrl;
+      window.location.replace(primaryUrl);
       return;
     }
 
@@ -124,8 +124,6 @@ export default function RedirectNoticePage() {
 
           <a
             href={mirrorUrl}
-            target="_blank"
-            rel="noopener noreferrer"
             onClick={() => setPaused(true)}
             className="w-full py-3 px-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.07] text-slate-700 dark:text-slate-200 flex items-center justify-between gap-3 transition-colors"
           >
