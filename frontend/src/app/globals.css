@@ -167,12 +167,12 @@ h1, h2, h3, h4 {
   box-shadow: 0 16px 40px -8px rgba(139, 92, 246, 0.24), 0 0 24px -6px rgba(56, 189, 248, 0.14), inset 0 1px 0 0 rgba(255, 255, 255, 0.22);
 }
 
-/* Glossy Tactile Primary Buttons */
+/* Glossy Tactile Primary Buttons (clean flat SaaS without bottom glow shadow) */
 button.bg-purple-600,
 a.bg-purple-600,
 button[class*="from-purple-600"],
 a[class*="from-purple-600"] {
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.28), 0 8px 22px -6px rgba(139, 92, 246, 0.5);
+  box-shadow: none;
 }
 
 /* Glass Shimmer Skeleton */

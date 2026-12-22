@@ -56,23 +56,21 @@ export default function SidebarProfileCard({ role, onNavigate }: SidebarProfileC
       onClick={onNavigate}
       className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-slate-100/75 dark:bg-white/[0.04] hover:bg-slate-200/70 dark:hover:bg-white/[0.08] border border-[var(--color-border-val)] transition-all group cursor-pointer"
     >
-      <div className="relative w-10 h-10 flex items-center justify-center shrink-0">
-        <span
-          aria-hidden="true"
-          className="absolute inset-0 rounded-full border-2 border-purple-500/20 border-t-purple-500 border-r-indigo-500 animate-[spin_3.5s_linear_infinite] motion-reduce:animate-none"
-        />
-        {profile.profilePic ? (
-          <img
-            src={profile.profilePic}
-            alt={displayName}
-            className="w-8 h-8 rounded-full object-cover relative z-10"
-            referrerPolicy="no-referrer"
-          />
-        ) : (
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white text-xs font-bold relative z-10">
-            {initial}
-          </div>
-        )}
+      <div className="w-10 h-10 rounded-full p-[2px] bg-gradient-to-tr from-purple-500 via-indigo-500 to-sky-400 shrink-0 flex items-center justify-center">
+        <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-[#0b1020] flex items-center justify-center">
+          {profile.profilePic ? (
+            <img
+              src={profile.profilePic}
+              alt={displayName}
+              className="w-full h-full rounded-full object-cover"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white text-xs font-bold">
+              {initial}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="min-w-0 flex-1">
