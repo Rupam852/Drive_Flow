@@ -239,13 +239,20 @@ function FlowchartBlock({ code }: { code: string }) {
       return id;
     };
 
-    const lines = code.split('\n').map((l) => l.trim()).filter(Boolean);
-    for (const line of lines) {
-      if (/^(flowchart|graph)\s+(LR|RL)\b/i.test(line)) {
+    const rawLines = code.split('\n').map((l) => l.trim()).filter(Boolean);
+    for (const rawLine of rawLines) {
+      if (/^(flowchart|graph)\s+(LR|RL)\b/i.test(rawLine)) {
         isHorizontal = true;
         continue;
       }
-      if (/^(flowchart|graph|subgraph|end|style|classDef|linkStyle|%%)/i.test(line)) continue;
+      if (/^(flowchart|graph|subgraph|end|style|classDef|linkStyle|%%)/i.test(rawLine)) continue;
+
+      // Normalize Unicode arrows and `-- "Label" -->` syntax into standard `-->|Label|`
+      const line = rawLine
+        .replace(/[→➜➔▶]/g, '-->')
+        .replace(/──+>/g, '-->')
+        .replace(/\s+--\s+"?([^"-]+?)"?\s+--+>\s*/g, ' -->|$1| ')
+        .replace(/\s+-\.\s+"?([^".-]+?)"?\s+\.-+>\s*/g, ' -.->|$1| ');
 
       // Split chained connectors: A -->|lbl| B --- C --> D
       const tokenRegex = /\s*(--+>|-\.+->|==+>|---)\s*(?:\|([^|]+)\|\s*)?/g;
@@ -687,7 +694,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 function FormattedAnswer({ content }: { content: string }) {
   const segments = React.useMemo(() => {
     const parts: Array<{ type: 'text' | 'code' | 'mermaid'; lang?: string; value: string }> = [];
-    const fenceRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+    const fenceRegex = /```([^\n`]*)\r?\n([\s\S]*?)```/g;
     let last = 0;
     let m: RegExpExecArray | null;
 
@@ -695,12 +702,23 @@ function FormattedAnswer({ content }: { content: string }) {
       if (m.index > last) {
         parts.push({ type: 'text', value: content.slice(last, m.index) });
       }
-      const lang = (m[1] || '').toLowerCase();
+      const rawLang = (m[1] || '').trim();
+      const lang = rawLang.toLowerCase();
       const val = (m[2] || '').trim();
-      if (lang === 'mermaid') {
-        parts.push({ type: 'mermaid', value: val });
+      const isDiagramFence =
+        lang === 'mermaid' ||
+        lang.startsWith('flowchart') ||
+        lang.startsWith('graph') ||
+        (!lang && /^(flowchart|graph)\s+/i.test(val));
+
+      if (isDiagramFence) {
+        const normalizedDiagram =
+          lang.startsWith('flowchart') || lang.startsWith('graph')
+            ? `${rawLang}\n${val}`
+            : val;
+        parts.push({ type: 'mermaid', value: normalizedDiagram });
       } else {
-        parts.push({ type: 'code', lang, value: val });
+        parts.push({ type: 'code', lang: lang.split(/\s+/)[0] || '', value: val });
       }
       last = fenceRegex.lastIndex;
     }
@@ -954,18 +972,18 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
   ];
 
   return (
-    <div className="max-w-4xl mx-auto flex flex-col h-[calc(100dvh-7.5rem)] pb-2">
+    <div className="max-w-5xl mx-auto flex flex-col h-[calc(100dvh-5rem)] sm:h-[calc(100dvh-5.25rem)]">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--color-border-val)] shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-500/20 to-indigo-500/15 text-purple-400 flex items-center justify-center border border-purple-500/25 shrink-0">
-            <Sparkles className="w-5 h-5" />
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 sm:pb-3 border-b border-[var(--color-border-val)] shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-purple-500/20 to-indigo-500/15 text-purple-400 flex items-center justify-center border border-purple-500/25 shrink-0">
+            <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <h1 className="text-lg sm:text-xl font-bold text-[var(--foreground)] tracking-tight">
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-xl font-bold text-[var(--foreground)] tracking-tight leading-tight">
               DriveFlow AI
             </h1>
-            <p className="text-[11px] sm:text-xs text-[var(--color-muted-val)]">
+            <p className="hidden sm:block text-xs text-[var(--color-muted-val)] truncate">
               Smart cloud assistant for files, code, assignments &amp; visual diagrams.
             </p>
           </div>
@@ -1027,7 +1045,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
       ) : (
         <>
           {/* Chat Messages Area */}
-          <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
+          <div className="flex-1 min-h-0 overflow-y-auto py-3 sm:py-4 space-y-3.5 sm:space-y-4 pr-1">
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center px-4 space-y-5">
                 <div className="w-14 h-14 rounded-3xl bg-gradient-to-br from-purple-500/20 to-indigo-500/15 border border-purple-500/25 flex items-center justify-center text-purple-400">
@@ -1078,7 +1096,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
                   )}
 
                   <div
-                    className={`max-w-[88%] sm:max-w-[80%] rounded-2xl p-3.5 sm:p-4 ${
+                    className={`max-w-[92%] sm:max-w-[82%] rounded-2xl p-3 sm:p-4 ${
                       msg.role === 'user'
                         ? 'bg-purple-600 !text-white shadow-md shadow-purple-500/15'
                         : msg.error
