@@ -1414,32 +1414,35 @@ export default function UserFilesPage() {
               </div>
             ) : (
               <div className="min-h-[260px] sm:min-h-[320px] max-h-[calc(100dvh-340px)] sm:max-h-[calc(100dvh-290px)] overflow-hidden">
-                <table className="w-full md:table-fixed text-left">
+                <table className="w-full table-fixed text-left">
                   <thead>
                     <tr className="border-b border-[var(--color-border-val)] text-[var(--color-muted-val)] text-[11px] uppercase tracking-wider">
-                      <th className="px-3 sm:px-6 py-3.5 font-semibold w-full md:w-[54%] lg:w-[56%]">Name</th>
-                      <th className="px-4 sm:px-6 py-3.5 font-semibold whitespace-nowrap md:w-[16%]">Size</th>
+                      <th className="px-3 sm:px-6 py-3.5 font-semibold w-auto md:w-[54%] lg:w-[56%]">Name</th>
+                      <th className="px-4 sm:px-6 py-3.5 font-semibold hidden sm:table-cell whitespace-nowrap sm:w-24 md:w-[16%]">Size</th>
                       <th className="px-4 sm:px-6 py-3.5 font-semibold hidden md:table-cell md:w-[18%]">Modified</th>
-                      <th className="px-4 sm:px-6 py-3.5 font-semibold text-right w-16 sm:w-24 md:w-[10%]">Action</th>
+                      <th className="px-3 sm:px-6 py-3.5 font-semibold text-right w-14 sm:w-24 md:w-[10%]">Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {Array.from({ length: 5 }).map((_, idx) => (
                       <tr key={idx} className="border-b border-[var(--color-border-val)] last:border-b-0">
-                        <td className="px-3 sm:px-6 py-3.5 w-full md:w-[54%] lg:w-[56%]">
-                          <div className="flex items-center gap-3">
+                        <td className="px-3 sm:px-6 py-3.5">
+                          <div className="flex items-center gap-3 min-w-0">
                             <div className="w-4 h-4 rounded glass-shimmer shrink-0" />
                             <div className="w-9 h-9 rounded-xl glass-shimmer shrink-0" />
-                            <div className="h-3.5 w-36 sm:w-56 rounded-md glass-shimmer" />
+                            <div className="space-y-1.5 min-w-0 flex-1">
+                              <div className="h-3.5 w-36 sm:w-56 max-w-full rounded-md glass-shimmer" />
+                              <div className="h-2.5 w-14 rounded glass-shimmer sm:hidden" />
+                            </div>
                           </div>
                         </td>
-                        <td className="px-4 sm:px-6 py-3.5 md:w-[16%]">
+                        <td className="px-4 sm:px-6 py-3.5 hidden sm:table-cell sm:w-24 md:w-[16%]">
                           <div className="h-3 w-12 rounded-md glass-shimmer" />
                         </td>
                         <td className="px-4 sm:px-6 py-3.5 hidden md:table-cell md:w-[18%]">
                           <div className="h-3 w-16 rounded-md glass-shimmer" />
                         </td>
-                        <td className="px-4 sm:px-6 py-3.5 text-right w-16 sm:w-24 md:w-[10%]">
+                        <td className="px-3 sm:px-6 py-3.5 text-right w-14 sm:w-24 md:w-[10%]">
                           <div className="h-5 w-5 rounded-lg glass-shimmer ml-auto" />
                         </td>
                       </tr>
@@ -1462,13 +1465,13 @@ export default function UserFilesPage() {
             </div>
           ) : viewMode === 'list' ? (
             <div className="overflow-x-auto">
-              <table className="w-full md:table-fixed text-left">
+              <table className="w-full table-fixed text-left">
                 <thead>
                   <tr className="border-b border-[var(--color-border-val)] text-[var(--color-muted-val)] text-[11px] uppercase tracking-wider">
-                    <th className="px-3 sm:px-6 py-3.5 font-semibold w-full md:w-[54%] lg:w-[56%]">Name</th>
-                    <th className="px-4 sm:px-6 py-3.5 font-semibold whitespace-nowrap md:w-[16%]">Size</th>
+                    <th className="px-3 sm:px-6 py-3.5 font-semibold w-auto md:w-[54%] lg:w-[56%]">Name</th>
+                    <th className="px-4 sm:px-6 py-3.5 font-semibold hidden sm:table-cell whitespace-nowrap sm:w-24 md:w-[16%]">Size</th>
                     <th className="px-4 sm:px-6 py-3.5 font-semibold hidden md:table-cell md:w-[18%]">Modified</th>
-                    <th className="px-4 sm:px-6 py-3.5 font-semibold text-right w-16 sm:w-24 md:w-[10%]">Action</th>
+                    <th className="px-3 sm:px-6 py-3.5 font-semibold text-right w-14 sm:w-24 md:w-[10%]">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1480,7 +1483,7 @@ export default function UserFilesPage() {
                       onPointerCancel={handleItemPointerUp}
                       onContextMenu={(e) => { e.preventDefault(); toggleSelect(file.id); }}
                       className={`border-b border-[var(--color-border-val)] last:border-b-0 hover:bg-slate-100/70 dark:hover:bg-white/5 transition-colors group ${selected.has(file.id) ? 'bg-sky-500/10' : ''}`}>
-                      <td className="px-3 sm:px-6 py-3 sm:py-3.5 w-full md:w-[54%] lg:w-[56%]">
+                      <td className="px-3 sm:px-6 py-3 sm:py-3.5 min-w-0">
                         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                           <button onClick={(e) => { e.stopPropagation(); toggleSelect(file.id); }}
                             onPointerDown={(e) => e.stopPropagation()}
@@ -1500,19 +1503,26 @@ export default function UserFilesPage() {
                               <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/5 border border-[var(--color-border-val)] flex items-center justify-center shrink-0">
                                 <FileIcon file={file} />
                               </div>
-                              <span className="text-sm font-medium truncate min-w-0" title={file.name}>{file.name}</span>
-                              {starredIds.has(file.id) && (
-                                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
-                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-sm font-medium truncate min-w-0" title={file.name}>{file.name}</span>
+                                  {starredIds.has(file.id) && (
+                                    <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                                  )}
+                                </div>
+                                <span className="sm:hidden text-[11px] text-[var(--color-muted-val)] tabular-nums mt-0.5 block">
+                                  {fmt(file.size, isFolder(file))}
+                                </span>
+                              </div>
                             </button>
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 sm:px-6 py-3 text-[var(--color-muted-val)] text-xs sm:text-sm font-medium whitespace-nowrap tabular-nums md:w-[16%]">{fmt(file.size, isFolder(file))}</td>
+                      <td className="px-4 sm:px-6 py-3 text-[var(--color-muted-val)] text-xs sm:text-sm font-medium hidden sm:table-cell whitespace-nowrap tabular-nums sm:w-24 md:w-[16%]">{fmt(file.size, isFolder(file))}</td>
                       <td className="px-4 sm:px-6 py-3 text-[var(--color-muted-val)] text-xs sm:text-sm hidden md:table-cell whitespace-nowrap tabular-nums md:w-[18%]">
                         {file.modifiedTime ? new Date(file.modifiedTime).toLocaleDateString() : '—'}
                       </td>
-                      <td className="px-4 sm:px-6 py-3 text-right w-16 sm:w-24 md:w-[10%]">
+                      <td className="px-3 sm:px-6 py-3 text-right w-14 sm:w-24 md:w-[10%]">
                         <button
                           type="button"
                           onClick={(e) => {

@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { getTabCache, setTabCache } from '@/lib/tabMemoryCache';
 import {
   UserPreferences,
   getStoredPreferences,
@@ -57,30 +58,37 @@ interface SettingsViewProps {
 
 export default function SettingsView({ role }: SettingsViewProps) {
   const router = useRouter();
+  const cachedSessions = typeof window !== 'undefined' ? getTabCache<DeviceSessionItem[]>(`settings:sessions:${role}`) : null;
   const [prefs, setPrefs] = useState<UserPreferences>(() => getStoredPreferences(role));
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [savingKey, setSavingKey] = useState<keyof UserPreferences | null>(null);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   // Logged-in Devices state
-  const [sessions, setSessions] = useState<DeviceSessionItem[]>([]);
-  const [sessionsLoading, setSessionsLoading] = useState<boolean>(true);
+  const [sessions, setSessions] = useState<DeviceSessionItem[]>(() => cachedSessions ?? []);
+  const [sessionsLoading, setSessionsLoading] = useState<boolean>(() => !cachedSessions);
   const [revoking, setRevoking] = useState<boolean>(false);
   const [confirmTarget, setConfirmTarget] = useState<
     { type: 'single'; session: DeviceSessionItem } | { type: 'others' } | null
   >(null);
 
-  const fetchSessions = useCallback(async () => {
+  const fetchSessions = useCallback(async (force = false) => {
+    if (!force && getTabCache<DeviceSessionItem[]>(`settings:sessions:${role}`)) {
+      setSessionsLoading(false);
+      return;
+    }
     setSessionsLoading(true);
     try {
       const res = await api.get('/users/sessions');
-      setSessions(Array.isArray(res.data?.sessions) ? res.data.sessions : []);
+      const list = Array.isArray(res.data?.sessions) ? res.data.sessions : [];
+      setSessions(list);
+      setTabCache(`settings:sessions:${role}`, list);
     } catch {
       // Keep existing list on transient error
     } finally {
       setSessionsLoading(false);
     }
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     fetchSessions();
@@ -314,7 +322,7 @@ export default function SettingsView({ role }: SettingsViewProps) {
           <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
             <button
               type="button"
-              onClick={fetchSessions}
+              onClick={() => fetchSessions(true)}
               disabled={sessionsLoading}
               title="Refresh devices"
               className="p-2 rounded-xl border border-slate-200/70 dark:border-white/10 text-slate-600 dark:text-gray-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"

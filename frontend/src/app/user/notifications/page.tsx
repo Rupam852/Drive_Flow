@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
+import { getTabCache, setTabCache } from '@/lib/tabMemoryCache';
 
 import { emitNotificationSync, NOTIFICATION_SYNC_EVENT, NotificationSyncPayload } from '@/lib/notificationState';
 
@@ -27,15 +28,20 @@ function UserNotificationsContent() {
   const searchParams = useSearchParams();
   const targetId = searchParams.get('id');
 
-  const [notifications, setNotifications] = useState<InAppNotification[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedNotifs = typeof window !== 'undefined' ? getTabCache<InAppNotification[]>('user:notifications') : null;
+  const [notifications, setNotifications] = useState<InAppNotification[]>(() => cachedNotifs ?? []);
+  const [loading, setLoading] = useState<boolean>(() => !cachedNotifs);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [selectedNotification, setSelectedNotification] = useState<InAppNotification | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const fetchNotifications = async () => {
-    setLoading(true);
+  const fetchNotifications = async (force = false) => {
+    if (!force && !targetId && getTabCache<InAppNotification[]>('user:notifications')) {
+      setLoading(false);
+      return;
+    }
+    if (!cachedNotifs || force) setLoading(true);
     try {
       const res = await api.get('/notifications');
       let list: InAppNotification[] = res.data.notifications || [];
@@ -54,6 +60,7 @@ function UserNotificationsContent() {
 
       const unread = list.filter(n => !n.isRead).length;
       setNotifications(list);
+      setTabCache('user:notifications', list);
       emitNotificationSync({ type: 'set_count', unreadCount: unread });
     } catch (err) {
       console.error('Failed to load notifications:', err);
@@ -204,7 +211,7 @@ function UserNotificationsContent() {
           )}
 
           <button
-            onClick={fetchNotifications}
+            onClick={() => fetchNotifications(true)}
             disabled={loading}
             className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
             title="Refresh"

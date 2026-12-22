@@ -16,6 +16,7 @@ import SidebarProfileCard from '@/components/SidebarProfileCard';
 import { useAppUpdater } from '@/hooks/useAppUpdater';
 import { NOTIFICATION_SYNC_EVENT, NotificationSyncPayload } from '@/lib/notificationState';
 import api from '@/lib/api';
+import { prefetchUserScreens, clearTabCache } from '@/lib/tabMemoryCache';
 import {
   UserPreferences,
   getStoredPreferences,
@@ -98,6 +99,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
       const token = localStorage.getItem('token_user') || localStorage.getItem('token');
       if (token) {
         setAuthorized(true);
+        prefetchUserScreens();
       } else {
         router.replace('/login');
       }
@@ -169,6 +171,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
     setIsLoggingOut(true);
     api.post('/auth/logout').catch(() => {});
     setTimeout(() => {
+      clearTabCache();
       localStorage.removeItem('token_user');
       localStorage.removeItem('lastActiveTime_user');
       sessionStorage.removeItem('driveflow_app_prompt_dismissed');

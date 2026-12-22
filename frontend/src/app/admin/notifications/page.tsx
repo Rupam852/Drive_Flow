@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
+import { getTabCache, setTabCache } from '@/lib/tabMemoryCache';
 
 interface UserItem {
   _id: string;
@@ -148,8 +149,10 @@ const getAvatarGradient = (name: string = '') => {
 };
 
 export default function AdminNotificationsPage() {
-  const [users, setUsers] = useState<UserItem[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(true);
+  const cachedUsers = typeof window !== 'undefined' ? getTabCache<UserItem[]>('admin:notif-users') : null;
+  const cachedAdminNotifs = typeof window !== 'undefined' ? getTabCache<AdminNotificationItem[]>('admin:notifications') : null;
+  const [users, setUsers] = useState<UserItem[]>(() => cachedUsers ?? []);
+  const [loadingUsers, setLoadingUsers] = useState<boolean>(() => !cachedUsers);
 
   // Form State
   const [recipientMode, setRecipientMode] = useState<'all' | 'single' | 'selected'>('all');
@@ -166,7 +169,7 @@ export default function AdminNotificationsPage() {
   const [sendEmail, setSendEmail] = useState(false);
 
   // Active in-app notifications
-  const [adminNotifications, setAdminNotifications] = useState<AdminNotificationItem[]>([]);
+  const [adminNotifications, setAdminNotifications] = useState<AdminNotificationItem[]>(() => cachedAdminNotifs ?? []);
   const [loadingAdminNotifs, setLoadingAdminNotifs] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -424,7 +427,11 @@ export default function AdminNotificationsPage() {
   };
 
   // Fetch users for targeting
-  const fetchUsers = async () => {
+  const fetchUsers = async (force = false) => {
+    if (!force && getTabCache<UserItem[]>('admin:notif-users')) {
+      setLoadingUsers(false);
+      return;
+    }
     setLoadingUsers(true);
     try {
       const res = await api.get('/users');
@@ -432,6 +439,7 @@ export default function AdminNotificationsPage() {
         ? res.data.filter((u: UserItem) => u.role !== 'admin')
         : [];
       setUsers(filtered);
+      setTabCache('admin:notif-users', filtered);
     } catch (err: any) {
       console.error('Failed to fetch users list:', err);
       setUsers([]);
@@ -441,12 +449,17 @@ export default function AdminNotificationsPage() {
   };
 
   // Fetch active in-app notifications for tracking
-  const fetchAdminNotifications = async () => {
+  const fetchAdminNotifications = async (force = false) => {
+    if (!force && getTabCache<AdminNotificationItem[]>('admin:notifications')) {
+      setLoadingAdminNotifs(false);
+      return;
+    }
     setLoadingAdminNotifs(true);
     try {
       const res = await api.get('/notifications/admin');
       const list = Array.isArray(res.data?.notifications) ? res.data.notifications : [];
       setAdminNotifications(list);
+      setTabCache('admin:notifications', list);
     } catch (err: any) {
       console.error('Failed to fetch admin notifications:', err);
       setAdminNotifications([]);
@@ -456,8 +469,8 @@ export default function AdminNotificationsPage() {
   };
 
   useEffect(() => {
-    fetchUsers();
-    fetchAdminNotifications();
+    if (!cachedUsers) fetchUsers();
+    if (!cachedAdminNotifs) fetchAdminNotifications();
   }, []);
 
   // Filtered users for search
@@ -927,7 +940,7 @@ export default function AdminNotificationsPage() {
       setAttachedLink('');
       setSelectedTemplateName(null);
 
-      fetchAdminNotifications();
+      fetchAdminNotifications(true);
     } catch (err: any) {
       console.error('Failed to send in-app notification:', err);
       const msg = err.response?.data?.message || err.message || 'Failed to dispatch in-app notification to phones.';
@@ -1042,8 +1055,8 @@ export default function AdminNotificationsPage() {
             <button
               type="button"
               onClick={() => {
-                fetchUsers();
-                fetchAdminNotifications();
+                fetchUsers(true);
+                fetchAdminNotifications(true);
               }}
               disabled={loadingUsers || loadingAdminNotifs}
               className="p-2 rounded-xl bg-slate-100/80 dark:bg-white/[0.04] border border-[var(--color-border-val)] text-[var(--color-muted-val)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
@@ -1771,7 +1784,7 @@ export default function AdminNotificationsPage() {
             </div>
             <button
               type="button"
-              onClick={fetchAdminNotifications}
+              onClick={() => fetchAdminNotifications(true)}
               disabled={loadingAdminNotifs}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-border-val)] text-xs font-semibold text-[var(--foreground)] hover:bg-slate-100/60 dark:hover:bg-white/5 transition-colors cursor-pointer"
             >

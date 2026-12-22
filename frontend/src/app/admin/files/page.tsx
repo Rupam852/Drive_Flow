@@ -2473,16 +2473,16 @@ function AdminFilesContent() {
               </div>
             ) : (
               <div className="min-h-[260px] sm:min-h-[320px] max-h-[calc(100dvh-340px)] sm:max-h-[calc(100dvh-290px)] overflow-hidden">
-                <table className="w-full md:table-fixed text-left">
+                <table className="w-full table-fixed text-left">
                   <thead>
                     <tr className="border-b border-white/10">
                       <th className="w-10 sm:w-12 px-2 sm:px-4 py-3 text-center">
                         <div className="w-4 h-4 rounded glass-shimmer mx-auto" />
                       </th>
-                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider w-full md:w-[46%] lg:w-[50%]">Name</th>
-                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider md:w-[15%]">Size</th>
+                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider w-auto md:w-[46%] lg:w-[50%]">Name</th>
+                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider hidden sm:table-cell sm:w-24 md:w-[15%]">Size</th>
                       <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider hidden md:table-cell md:w-[18%]">Modified</th>
-                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider text-right w-16 sm:w-20 md:w-[11%]">Actions</th>
+                      <th className="px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider text-right w-14 sm:w-20 md:w-[11%]">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2491,19 +2491,22 @@ function AdminFilesContent() {
                         <td className="px-2 sm:px-4 py-3 text-center">
                           <div className="w-4 h-4 rounded glass-shimmer mx-auto" />
                         </td>
-                        <td className="px-2 sm:px-4 py-3 w-full md:w-[46%] lg:w-[50%]">
-                          <div className="flex items-center gap-3">
+                        <td className="px-2 sm:px-4 py-3">
+                          <div className="flex items-center gap-3 min-w-0">
                             <div className="w-8 h-8 rounded-lg glass-shimmer shrink-0" />
-                            <div className="h-3.5 w-36 sm:w-56 rounded-md glass-shimmer" />
+                            <div className="space-y-1.5 min-w-0 flex-1">
+                              <div className="h-3.5 w-36 sm:w-56 max-w-full rounded-md glass-shimmer" />
+                              <div className="h-2.5 w-14 rounded glass-shimmer sm:hidden" />
+                            </div>
                           </div>
                         </td>
-                        <td className="px-2 sm:px-4 py-3 md:w-[15%]">
+                        <td className="px-2 sm:px-4 py-3 hidden sm:table-cell sm:w-24 md:w-[15%]">
                           <div className="h-3 w-12 rounded-md glass-shimmer" />
                         </td>
                         <td className="px-2 sm:px-4 py-3 hidden md:table-cell md:w-[18%]">
                           <div className="h-3 w-16 rounded-md glass-shimmer" />
                         </td>
-                        <td className="px-2 sm:px-4 py-3 text-right w-16 sm:w-20 md:w-[11%]">
+                        <td className="px-2 sm:px-4 py-3 text-right w-14 sm:w-20 md:w-[11%]">
                           <div className="h-5 w-5 rounded-lg glass-shimmer ml-auto" />
                         </td>
                       </tr>
@@ -2519,7 +2522,7 @@ function AdminFilesContent() {
             </div>
           ) : viewMode === 'list' ? (
             <div className="overflow-x-auto">
-              <table className="w-full md:table-fixed text-left">
+              <table className="w-full table-fixed text-left">
                 <thead>
                   <tr className="border-b border-white/10">
                     <th className="w-10 sm:w-12 px-2 sm:px-4 py-3 text-center">
@@ -2531,10 +2534,10 @@ function AdminFilesContent() {
                     </th>
                     {['Name', 'Size', 'Modified', 'Actions'].map(h => (
                       <th key={h} className={`px-2 sm:px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider ${
-                        h === 'Name' ? 'w-full md:w-[46%] lg:w-[50%]' :
-                        h === 'Size' ? 'md:w-[15%]' :
+                        h === 'Name' ? 'w-auto md:w-[46%] lg:w-[50%]' :
+                        h === 'Size' ? 'hidden sm:table-cell sm:w-24 md:w-[15%]' :
                         h === 'Modified' ? 'hidden md:table-cell md:w-[18%]' :
-                        'text-right w-16 sm:w-20 md:w-[11%]'
+                        'text-right w-14 sm:w-20 md:w-[11%]'
                       }`}>{h}</th>
                     ))}
                   </tr>
@@ -2555,7 +2558,7 @@ function AdminFilesContent() {
                           {selected.has(file.id) ? <CheckSquare className="w-4 h-4 text-purple-500" /> : <Square className="w-4 h-4 text-[var(--color-muted-val)] hover:text-[var(--foreground)]" />}
                         </button>
                       </td>
-                      <td className="px-2 sm:px-4 py-3 w-full md:w-[46%] lg:w-[50%]">
+                      <td className="px-2 sm:px-4 py-3 min-w-0">
                         <div className="min-w-0">
                           <button
                             type="button"
@@ -2563,14 +2566,21 @@ function AdminFilesContent() {
                             className="inline-flex items-center gap-2 sm:gap-3 text-[var(--foreground)] hover:text-purple-500 dark:hover:text-purple-300 transition-colors w-fit max-w-full text-left min-w-0 cursor-pointer py-0.5 pr-2 rounded-xl"
                           >
                             <FileIcon file={file} />
-                            <span className="text-sm font-medium truncate min-w-0" title={file.name}>{file.name}</span>
-                            {file.isHidden && <span title="Hidden from users"><EyeOff className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" /></span>}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-sm font-medium truncate min-w-0" title={file.name}>{file.name}</span>
+                                {file.isHidden && <span title="Hidden from users"><EyeOff className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" /></span>}
+                              </div>
+                              <span className="sm:hidden text-[11px] text-[var(--color-muted-val)] tabular-nums mt-0.5 block">
+                                {fmt(file.size, isFolder(file))}
+                              </span>
+                            </div>
                           </button>
                         </div>
                       </td>
-                      <td className="px-2 sm:px-4 py-3 text-[var(--color-muted-val)] text-sm whitespace-nowrap tabular-nums md:w-[15%]">{fmt(file.size, isFolder(file))}</td>
+                      <td className="px-2 sm:px-4 py-3 text-[var(--color-muted-val)] text-sm hidden sm:table-cell whitespace-nowrap tabular-nums sm:w-24 md:w-[15%]">{fmt(file.size, isFolder(file))}</td>
                       <td className="px-2 sm:px-4 py-3 text-[var(--color-muted-val)] text-sm hidden md:table-cell whitespace-nowrap tabular-nums md:w-[18%]">{new Date(file.modifiedTime).toLocaleDateString()}</td>
-                      <td className="px-2 sm:px-4 py-3 text-right w-16 sm:w-20 md:w-[11%]">
+                      <td className="px-2 sm:px-4 py-3 text-right w-14 sm:w-20 md:w-[11%]">
                         <button
                           type="button"
                           onClick={(e) => {

@@ -22,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { getTabCache, setTabCache } from '@/lib/tabMemoryCache';
 
 interface ModelOption {
   id: string;
@@ -227,37 +228,50 @@ function ModelDropdown({
 }
 
 export default function AdminAiConfigPage() {
+  const cachedAi = typeof window !== 'undefined' ? getTabCache<any>('admin:ai-config') : null;
+  const cachedIsCustom = cachedAi?.selectedModel && !GEMINI_MODELS.some((m) => m.id === cachedAi.selectedModel);
+  const cachedValidNvidia = cachedAi?.nvidiaModel && NVIDIA_MODELS.some((m) => m.id === cachedAi.nvidiaModel);
+
   // Gemini State
   const [apiKeyInput, setApiKeyInput] = useState('');
-  const [maskedKey, setMaskedKey] = useState('');
-  const [hasExistingKey, setHasExistingKey] = useState(false);
+  const [maskedKey, setMaskedKey] = useState(() => cachedAi?.maskedKey || '');
+  const [hasExistingKey, setHasExistingKey] = useState(() => !!cachedAi?.hasKey);
   const [showKey, setShowKey] = useState(false);
-  const [selectedModel, setSelectedModel] = useState('gemini-3.5-flash-lite');
-  const [customModel, setCustomModel] = useState('');
-  const [showCustom, setShowCustom] = useState(false);
-  const [enableAutoFallback, setEnableAutoFallback] = useState(true);
-  const [temperature, setTemperature] = useState(0.7);
+  const [selectedModel, setSelectedModel] = useState(() => cachedAi?.selectedModel || 'gemini-3.5-flash-lite');
+  const [customModel, setCustomModel] = useState(() => (cachedIsCustom ? cachedAi.selectedModel : ''));
+  const [showCustom, setShowCustom] = useState(() => !!cachedIsCustom);
+  const [enableAutoFallback, setEnableAutoFallback] = useState(() =>
+    cachedAi?.enableAutoFallback !== undefined ? Boolean(cachedAi.enableAutoFallback) : true
+  );
+  const [temperature, setTemperature] = useState(() => (typeof cachedAi?.temperature === 'number' ? cachedAi.temperature : 0.7));
 
   // NVIDIA State
   const [nvidiaKeyInput, setNvidiaKeyInput] = useState('');
-  const [maskedNvidiaKey, setMaskedNvidiaKey] = useState('');
-  const [hasNvidiaKey, setHasNvidiaKey] = useState(false);
+  const [maskedNvidiaKey, setMaskedNvidiaKey] = useState(() => cachedAi?.maskedNvidiaKey || '');
+  const [hasNvidiaKey, setHasNvidiaKey] = useState(() => !!cachedAi?.hasNvidiaKey);
   const [showNvidiaKey, setShowNvidiaKey] = useState(false);
-  const [enableNvidia, setEnableNvidia] = useState(false);
-  const [nvidiaModel, setNvidiaModel] = useState('nvidia/nemotron-3.5-lightning-30b-a3b');
+  const [enableNvidia, setEnableNvidia] = useState(() => Boolean(cachedAi?.enableNvidiaFallback));
+  const [nvidiaModel, setNvidiaModel] = useState(() =>
+    cachedValidNvidia ? cachedAi.nvidiaModel : 'nvidia/nemotron-3.5-lightning-30b-a3b'
+  );
 
   // Status & UI
-  const [lastTestedAt, setLastTestedAt] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [lastTestedAt, setLastTestedAt] = useState<string | null>(() => cachedAi?.lastTestedAt || null);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !cachedAi);
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [testModal, setTestModal] = useState<TestModal>({ isOpen: false, success: false, title: '', message: '' });
 
-  const fetchConfig = async () => {
+  const fetchConfig = async (force = false) => {
+    if (!force && getTabCache<any>('admin:ai-config')) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const { data } = await api.get('/ai/config');
+      setTabCache('admin:ai-config', data);
       setHasExistingKey(!!data.hasKey);
       setMaskedKey(data.maskedKey || '');
       if (data.selectedModel) setSelectedModel(data.selectedModel);
@@ -287,7 +301,7 @@ export default function AdminAiConfigPage() {
   };
 
   useEffect(() => {
-    fetchConfig();
+    if (!cachedAi) fetchConfig();
   }, []);
 
   useEffect(() => {
@@ -322,6 +336,7 @@ export default function AdminAiConfigPage() {
       if (nvidiaKeyInput.trim()) payload.nvidiaApiKey = nvidiaKeyInput.trim();
 
       const { data } = await api.put('/ai/config', payload);
+      setTabCache('admin:ai-config', data);
       setToast({ type: 'success', text: data.message || 'AI configuration saved!' });
       setHasExistingKey(!!data.hasKey);
       setMaskedKey(data.maskedKey || '');
@@ -405,7 +420,7 @@ export default function AdminAiConfigPage() {
 
         <button
           type="button"
-          onClick={fetchConfig}
+          onClick={() => fetchConfig(true)}
           disabled={isLoading}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--color-border-val)] bg-slate-100/80 dark:bg-white/[0.04] hover:bg-slate-200/70 dark:hover:bg-white/[0.08] text-[var(--foreground)] text-xs font-semibold transition-all active:scale-95 cursor-pointer disabled:opacity-50 self-start sm:self-auto"
         >
@@ -661,7 +676,10 @@ export default function AdminAiConfigPage() {
               aria-label="Generation temperature"
               value={temperature}
               onChange={(e) => setTemperature(parseFloat(e.target.value))}
-              className="w-full h-2 bg-slate-200 dark:bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-600"
+              style={{
+                background: `linear-gradient(to right, #9333ea 0%, #9333ea ${(temperature / 2) * 100}%, rgba(148, 163, 184, 0.35) ${(temperature / 2) * 100}%, rgba(148, 163, 184, 0.35) 100%)`,
+              }}
+              className="w-full h-2.5 rounded-full appearance-none cursor-pointer accent-purple-500 border border-slate-400/25 dark:border-white/15"
             />
             <div className="flex justify-between text-[11px] text-[var(--color-muted-val)]">
               <span>0.0 (Strict &amp; Precise)</span>

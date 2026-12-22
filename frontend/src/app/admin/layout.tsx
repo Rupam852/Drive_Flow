@@ -17,6 +17,7 @@ import AppUpdaterModal from '@/components/AppUpdaterModal';
 import SidebarProfileCard from '@/components/SidebarProfileCard';
 import { useAppUpdater } from '@/hooks/useAppUpdater';
 import api from '@/lib/api';
+import { prefetchAdminScreens, clearTabCache } from '@/lib/tabMemoryCache';
 import {
   UserPreferences,
   getStoredPreferences,
@@ -135,6 +136,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setIsLoggingOut(true);
     api.post('/auth/logout').catch(() => {});
     setTimeout(() => {
+      clearTabCache();
       localStorage.removeItem('token_admin');
       localStorage.removeItem('lastActiveTime_admin');
       sessionStorage.removeItem('driveflow_app_prompt_dismissed');
@@ -149,6 +151,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   useInactivityTimeout('admin', handleLogout);
   useSessionHeartbeat('admin');
+
+  useEffect(() => {
+    if (authorized) {
+      prefetchAdminScreens();
+    }
+  }, [authorized]);
 
   // Sync admin preferences (Mobile Dock, Stay Logged In, Liquid Glass Theme) across Web & App
   useEffect(() => {
