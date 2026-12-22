@@ -283,18 +283,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </Link>
 
         {/* Nav */}
-        <nav className="flex-1 p-4 space-y-1">
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {navItems.map(({ label, href, icon: Icon }) => (
             <Link
               key={label}
               href={href}
               onClick={() => setSidebarOpen(false)}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all border cursor-pointer
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] transition-all border cursor-pointer
                 ${pathname === href
                   ? 'bg-[var(--color-primary)]/20 text-[var(--color-primary)] border-[var(--color-primary)]/30 font-semibold'
                   : 'text-gray-400 hover:bg-white/5 hover:text-white border-transparent'}`}
             >
-              <Icon className="w-5 h-5 flex-shrink-0" />
+              <Icon className="w-[18px] h-[18px] flex-shrink-0" />
               <span className="font-medium leading-none">{label}</span>
             </Link>
           ))}
@@ -306,16 +306,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 setShowUpdaterModal(true);
                 setSidebarOpen(false);
               }}
-              className="flex items-center justify-between w-full px-4 py-3 rounded-xl text-gray-400 hover:bg-white/5 hover:text-white transition-all cursor-pointer group border border-transparent"
+              className="flex items-center justify-between w-full px-3 py-2.5 rounded-xl text-[13.5px] text-gray-400 hover:bg-white/5 hover:text-white transition-all cursor-pointer group border border-transparent"
             >
               <div className="flex items-center gap-3">
-                <RefreshCw className={`w-5 h-5 flex-shrink-0 ${isChecking ? 'animate-spin text-blue-500' : 'group-hover:rotate-45 transition-transform duration-300'}`} />
+                <RefreshCw className={`w-[18px] h-[18px] flex-shrink-0 ${isChecking ? 'animate-spin text-blue-500' : 'group-hover:rotate-45 transition-transform duration-300'}`} />
                 <span className="font-medium leading-none">App Update</span>
               </div>
               {hasUpdate ? (
-                <span className="flex h-2.5 w-2.5 relative">
+                <span className="flex h-2 w-2 relative">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
                 </span>
               ) : (
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/50 dark:bg-white/5 text-slate-500 dark:text-gray-400">
@@ -327,12 +327,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </nav>
 
         {/* Profile Card & Logout */}
-        <div className="p-4 border-t border-white/10 space-y-2.5">
+        <div className="p-3 border-t border-white/10 space-y-2">
           <SidebarProfileCard role="admin" onNavigate={() => setSidebarOpen(false)} />
           <button onClick={() => setShowLogoutConfirm(true)}
-            className="flex items-center gap-3 px-4 py-3 rounded-xl text-gray-400 hover:bg-red-500/10 hover:text-red-400 transition-all w-full cursor-pointer">
-            <LogOut className="w-5 h-5" />
-            <span className="font-medium">Logout</span>
+            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] text-gray-400 hover:bg-red-500/10 hover:text-red-400 transition-all w-full cursor-pointer">
+            <LogOut className="w-[18px] h-[18px]" />
+            <span className="font-medium leading-none">Logout</span>
           </button>
         </div>
       </aside>

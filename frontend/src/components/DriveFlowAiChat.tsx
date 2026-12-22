@@ -674,10 +674,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
                       <>
                         <FormattedAnswer content={msg.content} />
                         <div className="mt-3 pt-2 border-t border-[var(--color-border-val)] flex items-center justify-between gap-2 text-[10px] text-[var(--color-muted-val)]">
-                          <span className="font-mono truncate">
-                            {msg.model || 'DriveFlow AI'}
-                            {msg.usedFallback ? ' (Fallback)' : ''}
-                          </span>
+                          <span className="font-semibold truncate">DriveFlow AI</span>
                           <button
                             type="button"
                             onClick={() => handleCopyAnswer(msg.id, msg.content)}

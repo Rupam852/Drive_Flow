@@ -358,7 +358,7 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
           </div>
         </div>
 
-        <nav className="flex-1 p-4 space-y-2">
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {navItems.map(({ label, href, icon: Icon }) => {
             const isActive = pathname === href;
             return (
@@ -366,21 +366,21 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
                 key={label}
                 href={href}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center justify-between px-4 py-3.5 rounded-2xl text-[15px] transition-all border cursor-pointer group
+                className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-[13.5px] transition-all border cursor-pointer group
                   ${isActive
                     ? 'bg-[var(--color-primary)]/15 text-[var(--color-primary)] border-[var(--color-primary)]/30 font-semibold shadow-sm'
                     : 'text-[var(--color-muted-val)] hover:bg-slate-100/80 dark:hover:bg-white/5 hover:text-[var(--foreground)] border-transparent'}`}>
-                <div className="flex items-center gap-3.5">
+                <div className="flex items-center gap-3">
                   <div className="relative flex items-center justify-center">
-                    <Icon className={`w-[22px] h-[22px] flex-shrink-0 transition-transform duration-150 ${isActive ? 'scale-105' : 'group-hover:scale-105'}`} />
+                    <Icon className={`w-[18px] h-[18px] flex-shrink-0 transition-transform duration-150 ${isActive ? 'scale-105' : 'group-hover:scale-105'}`} />
                     {label === 'Notifications' && unreadNotifs > 0 && (
-                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white dark:ring-[#080711]" />
+                      <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white dark:ring-[#080711]" />
                     )}
                   </div>
                   <span className="font-medium leading-none tracking-[-0.01em]">{label}</span>
                 </div>
                 {label === 'Notifications' && unreadNotifs > 0 && (
-                  <span className="flex h-5 min-w-5 px-1.5 items-center justify-center rounded-full bg-red-500 text-[11px] font-extrabold text-white shadow-sm">
+                  <span className="flex h-4 min-w-4 px-1.5 items-center justify-center rounded-full bg-red-500 text-[10px] font-extrabold text-white shadow-sm">
                     {unreadNotifs > 9 ? '9+' : unreadNotifs}
                   </span>
                 )}
@@ -395,19 +395,19 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
                 setShowUpdaterModal(true);
                 setSidebarOpen(false);
               }}
-              className="flex items-center justify-between w-full px-4 py-3.5 rounded-2xl text-[15px] text-[var(--color-muted-val)] hover:bg-slate-100/80 dark:hover:bg-white/5 hover:text-[var(--foreground)] transition-all cursor-pointer group"
+              className="flex items-center justify-between w-full px-3 py-2.5 rounded-xl text-[13.5px] text-[var(--color-muted-val)] hover:bg-slate-100/80 dark:hover:bg-white/5 hover:text-[var(--foreground)] transition-all cursor-pointer group"
             >
-              <div className="flex items-center gap-3.5">
-                <RefreshCw className={`w-[22px] h-[22px] flex-shrink-0 ${isChecking ? 'animate-spin text-blue-500' : 'group-hover:rotate-45 transition-transform duration-300'}`} />
+              <div className="flex items-center gap-3">
+                <RefreshCw className={`w-[18px] h-[18px] flex-shrink-0 ${isChecking ? 'animate-spin text-blue-500' : 'group-hover:rotate-45 transition-transform duration-300'}`} />
                 <span className="font-medium leading-none tracking-[-0.01em]">App Update</span>
               </div>
               {hasUpdate ? (
-                <span className="flex h-2.5 w-2.5 relative">
+                <span className="flex h-2 w-2 relative">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
                 </span>
               ) : (
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-200/60 dark:bg-white/10 text-slate-600 dark:text-gray-300">
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/60 dark:bg-white/10 text-slate-600 dark:text-gray-300">
                   {currentVersion}
                 </span>
               )}
@@ -415,11 +415,11 @@ export default function UserLayout({ children }: { children: React.ReactNode }) 
           )}
         </nav>
 
-        <div className="p-4 border-t border-slate-200/60 dark:border-white/10 space-y-2.5">
+        <div className="p-3 border-t border-slate-200/60 dark:border-white/10 space-y-2">
           <SidebarProfileCard role="user" onNavigate={() => setSidebarOpen(false)} />
           <button onClick={() => setShowLogoutConfirm(true)}
-            className="flex items-center gap-3.5 px-4 py-3 rounded-2xl text-[15px] text-[var(--color-muted-val)] hover:bg-red-500/10 hover:text-red-500 dark:hover:text-red-400 transition-all w-full cursor-pointer">
-            <LogOut className="w-[22px] h-[22px]" />
+            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] text-[var(--color-muted-val)] hover:bg-red-500/10 hover:text-red-500 dark:hover:text-red-400 transition-all w-full cursor-pointer">
+            <LogOut className="w-[18px] h-[18px]" />
             <span className="font-medium leading-none">Logout</span>
           </button>
         </div>
