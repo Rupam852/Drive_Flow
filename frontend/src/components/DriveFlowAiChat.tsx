@@ -782,7 +782,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
               placeholder={
                 isRateLimited
                   ? 'Daily limit reached — refills after 24 hours...'
-                  : 'Ask a question, request Algorithm / Source Code / Output, or a Flowchart...'
+                  : 'Ask any question...'
               }
               className="flex-1 bg-transparent px-2.5 py-2 text-xs sm:text-sm text-[var(--foreground)] placeholder-[var(--color-muted-val)] focus:outline-none resize-none max-h-32"
             />
