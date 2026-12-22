@@ -57,7 +57,7 @@ export function useNetworkStatus() {
       try {
         const fallbackController = new AbortController();
         const fallbackTimeout = setTimeout(() => fallbackController.abort(), 3000);
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://driveflow-worker.rupambairagya08.workers.dev/api';
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
         
         await fetch(`${apiUrl}/health`, {
           method: 'GET',

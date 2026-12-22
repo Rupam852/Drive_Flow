@@ -56,7 +56,8 @@ export default function AppUpdaterModal({
   if (!isOpen) return null;
 
   const handleDownloadAndInstall = () => {
-    const url = downloadUrl || 'https://neofilestransfer.site/download/723586892fd0';
+    const url = downloadUrl || process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL || '';
+    if (!url) return;
     try {
       window.open(url, '_system');
     } catch {

@@ -1,6 +1,6 @@
 import { Request } from 'express';
 
-const DEFAULT_FRONTEND_URL = 'https://driveflowrupam.netlify.app';
+const DEFAULT_FRONTEND_URL = 'http://localhost:3000';
 
 /**
  * Resolves the active frontend base URL cleanly for both `dev` and `main` environments.

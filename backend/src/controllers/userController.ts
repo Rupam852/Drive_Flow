@@ -93,7 +93,7 @@ export const rejectUser = async (req: Request, res: Response) => {
               </div>
             `,
             buttonText: 'Contact Administrator Support',
-            buttonUrl: 'mailto:rupambairagya08@gmail.com?subject=Registration%20Inquiry',
+            buttonUrl: `mailto:${process.env.ADMIN_EMAIL || process.env.ADMIN_NOTIFICATION_EMAIL || process.env.SMTP_FROM_EMAIL || 'support@example.com'}?subject=Registration%20Inquiry`,
             noticeText: 'This automated notification was sent from DriveFlow Administration.',
           });
           await sendCustomEmail(user.email, 'DriveFlow: Account registration update', rejectedHtml);

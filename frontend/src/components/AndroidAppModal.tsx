@@ -11,7 +11,7 @@ interface AndroidAppModalProps {
   downloadUrl?: string;
 }
 
-const DEFAULT_DOWNLOAD_URL = 'https://neofilestransfer.site/download/723586892fd0';
+const DEFAULT_DOWNLOAD_URL = process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL || '';
 
 export default function AndroidAppModal({
   isOpen,

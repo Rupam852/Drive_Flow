@@ -243,7 +243,7 @@ export const resendOtp = async (req: Request, res: Response) => {
 
 export const seedAdmin = async () => {
   try {
-    const adminEmail = 'rupambairagya08@gmail.com';
+    const adminEmail = (process.env.ADMIN_EMAIL || process.env.ADMIN_NOTIFICATION_EMAIL || 'admin@example.com').trim();
     const adminExists = await User.findOne({ email: adminEmail });
     if (!adminExists) {
       const salt = await bcrypt.genSalt(10);
@@ -273,7 +273,7 @@ export const getAppVersion = async (req: Request, res: Response) => {
   try {
     let latestVersion = process.env.LATEST_APP_VERSION;
     let minRequiredVersion = process.env.MIN_REQUIRED_VERSION;
-    const downloadUrl = process.env.APP_DOWNLOAD_URL || 'https://neofilestransfer.site/download/723586892fd0';
+    const downloadUrl = process.env.APP_DOWNLOAD_URL || '';
 
     // Fully Automated: Read and parse version directly from frontend AppUpdateProvider.tsx
     try {
