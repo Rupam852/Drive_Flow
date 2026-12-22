@@ -332,19 +332,43 @@ function FormattedAnswer({ content }: { content: string }) {
               const line = rawLine.trimEnd();
               if (!line.trim()) return <div key={lIdx} className="h-1" />;
 
-              // Headings (#, ##, ###)
-              const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
+              // Horizontal rule (---, ***, ___)
+              if (/^\s*(?:---|\*\*\*|___)\s*$/.test(line)) {
+                return <hr key={lIdx} className="border-[var(--color-border-val)] my-2" />;
+              }
+
+              // Headings (# through ######)
+              const headingMatch = line.match(/^\s*(#{1,6})\s+(.+)$/);
               if (headingMatch) {
                 const level = headingMatch[1].length;
                 return (
                   <p
                     key={lIdx}
                     className={`font-bold text-[var(--foreground)] pt-1 ${
-                      level === 1 ? 'text-base' : level === 2 ? 'text-sm' : 'text-xs uppercase tracking-wide text-purple-400'
+                      level === 1
+                        ? 'text-base'
+                        : level === 2
+                        ? 'text-sm'
+                        : level === 3
+                        ? 'text-[13px] text-purple-400'
+                        : 'text-xs font-bold text-purple-400'
                     }`}
                   >
                     {renderInlineText(headingMatch[2])}
                   </p>
+                );
+              }
+
+              // Blockquote (> ...)
+              const quoteMatch = line.match(/^\s*>\s+(.+)$/);
+              if (quoteMatch) {
+                return (
+                  <div
+                    key={lIdx}
+                    className="border-l-2 border-purple-500/50 pl-3 py-0.5 text-[var(--color-muted-val)] italic"
+                  >
+                    {renderInlineText(quoteMatch[1])}
+                  </div>
                 );
               }
 
@@ -411,7 +435,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
 
   // Automatically refresh quota when resetAt arrives
   useEffect(() => {
-    if (role !== 'user' || !status?.quota?.resetAt || (status.quota.remaining ?? 10) > 0) return;
+    if (role !== 'user' || !status?.quota?.resetAt || (status.quota.remaining ?? 20) > 0) return;
     const msLeft = new Date(status.quota.resetAt).getTime() - Date.now() + 600;
     if (msLeft <= 0) {
       fetchStatus();
@@ -517,7 +541,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
   const isDisabledForUser = role === 'user' && status && !status.enabledForUsers;
   const isBlockedUser = role === 'user' && status?.blocked;
   const isRateLimited =
-    role === 'user' && status?.quota?.remaining !== null && (status?.quota?.remaining ?? 10) <= 0;
+    role === 'user' && status?.quota?.remaining !== null && (status?.quota?.remaining ?? 20) <= 0;
 
   const formatResetCountdown = (iso: string | null) => {
     if (!iso) return '24 hours';
@@ -528,9 +552,9 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
   };
 
   const quickPrompts = [
+    'List my DriveFlow folders and recent files',
     'Write Algorithm, Source Code, and Output for Binary Search in C++',
     'Explain DBMS Normalization with a Flowchart',
-    'Summarize Deadlock prevention methods in OS',
   ];
 
   return (
@@ -565,7 +589,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
                     : 'bg-emerald-500/12 border-emerald-500/25 text-emerald-500'
                 }`}
               >
-                {status.quota.remaining ?? 10} / {status.quota.limit ?? 10} left (24h)
+                {status.quota.remaining ?? 20} / {status.quota.limit ?? 20} left (24h)
               </span>
             )
           )}
@@ -618,7 +642,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
                     Ask DriveFlow AI anything
                   </h2>
                   <p className="text-xs text-[var(--color-muted-val)] leading-relaxed">
-                    Get assignment answers, Algorithm + Source Code + Output, or step-by-step flowcharts. Chats reset automatically on page refresh.
+                    Ask about your DriveFlow folders &amp; files (including PDF, DOCX, and text contents), or get Algorithm + Source Code + Output and flowcharts. Chats reset on page refresh.
                   </p>
                 </div>
 
@@ -709,9 +733,9 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
             {sending && (
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-500/25 text-purple-400 flex items-center justify-center shrink-0">
-                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <Bot className="w-4 h-4" />
                 </div>
-                <div className="glass-card border border-[var(--glass-card-border)] rounded-2xl px-4 py-3 text-xs text-[var(--color-muted-val)]">
+                <div className="glass-card border border-[var(--glass-card-border)] rounded-2xl px-4 py-3 text-xs text-[var(--color-muted-val)] animate-pulse">
                   Thinking...
                 </div>
               </div>
@@ -730,7 +754,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
               >
                 <span className="flex items-center gap-2">
                   <Clock className="w-4 h-4 shrink-0" />
-                  <span>Daily limit (10/10) reached. Refills in {formatResetCountdown(status?.quota?.resetAt || null)}.</span>
+                  <span>Daily limit (20/20) reached. Refills in {formatResetCountdown(status?.quota?.resetAt || null)}.</span>
                 </span>
               </motion.div>
             )}
