@@ -474,21 +474,21 @@ header[class*="fixed"] {
 }
 
 /* 8. Input Fields & Textarea Styling */
-textarea,
+textarea:not(.ai-composer-textarea),
 input:not([type="checkbox"]):not([type="radio"]),
 select {
   color: #0f172a !important;
   background-color: #ffffff !important;
 }
 
-.dark textarea,
+.dark textarea:not(.ai-composer-textarea),
 .dark input:not([type="checkbox"]):not([type="radio"]),
 .dark select {
   color: #ffffff !important;
   background-color: #111422 !important;
 }
 
-.light textarea,
+.light textarea:not(.ai-composer-textarea),
 .light input:not([type="checkbox"]):not([type="radio"]),
 .light select {
   color: #0f172a !important;
@@ -498,7 +498,7 @@ select {
 }
 .light input:not([type="checkbox"]):not([type="radio"]):focus,
 .light select:focus,
-.light textarea:focus {
+.light textarea:not(.ai-composer-textarea):focus {
   border-color: #8b5cf6 !important;
   box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15) !important;
   color: #0f172a !important;

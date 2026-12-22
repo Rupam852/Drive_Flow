@@ -589,7 +589,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
                     : 'bg-emerald-500/12 border-emerald-500/25 text-emerald-500'
                 }`}
               >
-                {status.quota.remaining ?? 20} / {status.quota.limit ?? 20} left (24h)
+                {status.quota.used ?? 0} / {status.quota.limit ?? 20} used (24h)
               </span>
             )
           )}
@@ -784,7 +784,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
                   ? 'Daily limit reached — refills after 24 hours...'
                   : 'Ask any question...'
               }
-              className="flex-1 bg-transparent px-2.5 py-2 text-xs sm:text-sm text-[var(--foreground)] placeholder-[var(--color-muted-val)] focus:outline-none resize-none max-h-32"
+              className="ai-composer-textarea flex-1 bg-transparent border-0 shadow-none px-2.5 py-2 text-xs sm:text-sm text-[var(--foreground)] placeholder-[var(--color-muted-val)] focus:outline-none focus:ring-0 resize-none max-h-32"
             />
             <button
               type="submit"
