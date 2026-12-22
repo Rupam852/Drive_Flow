@@ -393,7 +393,11 @@ export default function LoginPage() {
           </Link>
         </p>
 
-        <div className="mt-3 flex items-center justify-center gap-3 text-[11px] text-[var(--color-muted-val)]">
+        <p className="mt-4 text-center text-[11px] text-[var(--color-muted-val)] leading-relaxed">
+          Drive Flow is a secure cloud workspace to store, organize, preview, and share files &amp; folders with an integrated DriveFlow AI assistant.
+        </p>
+
+        <div className="mt-2.5 flex items-center justify-center gap-3 text-[11px] text-[var(--color-muted-val)]">
           <Link href="/privacy" className="hover:underline">
             Privacy Policy
           </Link>
