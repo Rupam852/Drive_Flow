@@ -55,7 +55,6 @@ const allowedOrigins = [
   process.env.FRONTEND_URL,          // https://driveflowrupam.vercel.app
   process.env.CLOUDFLARE_FRONTEND_URL,
   ...extraAllowedOrigins,
-  'https://driveflow.rupam.space',
   'https://driveflowrupam.pages.dev',
   'https://driveflowrupam.vercel.app',
   'http://localhost',                 // Capacitor Android WebView
