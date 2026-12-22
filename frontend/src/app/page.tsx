@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import { ExternalLink, HardDrive, ArrowRight, Clock } from 'lucide-react';
 
 const NEW_DOMAIN = 'https://driveflowrupam.pages.dev';
+const ALT_DOMAIN = 'https://driveflow.rupam.space';
 const REDIRECT_SECONDS = 10;
 
 export default function RedirectNoticePage() {
   const [secondsLeft, setSecondsLeft] = useState<number>(REDIRECT_SECONDS);
   const [targetUrl, setTargetUrl] = useState<string>(NEW_DOMAIN);
+  const [altUrl, setAltUrl] = useState<string>(ALT_DOMAIN);
   const [openedInNewTab, setOpenedInNewTab] = useState<boolean>(false);
 
   useEffect(() => {
@@ -18,6 +20,7 @@ export default function RedirectNoticePage() {
           ? `${window.location.pathname}${window.location.search}`
           : '';
       setTargetUrl(`${NEW_DOMAIN}${pathAndQuery}`);
+      setAltUrl(`${ALT_DOMAIN}${pathAndQuery}`);
     }
   }, []);
 
@@ -130,6 +133,23 @@ export default function RedirectNoticePage() {
             <span>{targetUrl}</span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" />
           </a>
+
+          {/* Alternate Custom Domain Notice for College / Private Networks */}
+          <div className="pt-3 mt-2 border-t border-slate-200 dark:border-white/10 space-y-2 text-center">
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+              College or private Wi-Fi blocking Cloudflare&apos;s default <code className="font-mono text-purple-500">.pages.dev</code> domain? Use our custom domain instead:
+            </p>
+            <a
+              href={altUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpenedInNewTab(true)}
+              className="w-full py-2.5 px-4 rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 font-semibold text-xs flex items-center justify-center gap-2 transition-all"
+            >
+              <span>Open {ALT_DOMAIN.replace('https://', '')}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
         </div>
       </div>
     </div>
