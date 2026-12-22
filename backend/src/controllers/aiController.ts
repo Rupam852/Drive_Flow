@@ -5,6 +5,7 @@ import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { logActivity } from '../utils/logger';
 import { buildAiFileContext } from '../utils/aiFileContext';
+import { redisGet, redisSet, redisDel } from '../config/redis';
 
 const DEFAULT_MODELS = [
   // Verified Working Gemini Models (ordered by speed & reliability)
@@ -593,6 +594,21 @@ STRICT ANTI-SPAM & REFINEMENT RULES:
 
 const USER_AI_DAILY_LIMIT = 20;
 const AI_WINDOW_MS = 24 * 60 * 60 * 1000;
+const AI_CHAT_TTL_FALLBACK_SEC = 24 * 60 * 60;
+const MAX_STORED_CHAT_MESSAGES = 60;
+
+interface StoredChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  model?: string;
+  usedFallback?: boolean;
+  timestamp: number;
+}
+
+function getAiChatRedisKey(userId: string): string {
+  return `ai:chat:${userId}`;
+}
 
 function computeUserQuota(user: any) {
   const now = Date.now();
@@ -608,10 +624,24 @@ export const getAiChatStatus = async (req: AuthRequest, res: Response) => {
   try {
     const config = await getOrCreateAiConfig();
     const isAdmin = req.user?.role === 'admin';
-    const userDoc = !isAdmin && req.user?._id ? await User.findById(req.user._id).select('aiChatBlocked aiUsage') : null;
+    const userId = String(req.user?._id || '');
+    const userDoc = !isAdmin && userId ? await User.findById(userId).select('aiChatBlocked aiUsage') : null;
+    const userQuota = isAdmin ? null : computeUserQuota(userDoc);
     const quota = isAdmin
       ? { limit: null, used: 0, remaining: null, resetAt: null }
-      : computeUserQuota(userDoc);
+      : { limit: userQuota!.limit, used: userQuota!.used, remaining: userQuota!.remaining, resetAt: userQuota!.resetAt };
+
+    let history: StoredChatMessage[] = [];
+    if (userId) {
+      if (!isAdmin && userQuota && !userQuota.inWindow) {
+        await redisDel(getAiChatRedisKey(userId));
+      } else {
+        const cached = await redisGet<StoredChatMessage[]>(getAiChatRedisKey(userId));
+        if (Array.isArray(cached)) {
+          history = cached;
+        }
+      }
+    }
 
     res.json({
       enabledForUsers: config.chatEnabledForUsers !== false,
@@ -619,9 +649,22 @@ export const getAiChatStatus = async (req: AuthRequest, res: Response) => {
       blocked: Boolean(userDoc?.aiChatBlocked),
       hasApiKey: Boolean(config.geminiApiKey || (config.enableNvidiaFallback && config.nvidiaApiKey)),
       quota,
+      history,
     });
   } catch (error: any) {
     res.status(500).json({ message: error.message || 'Failed to load DriveFlow AI status' });
+  }
+};
+
+export const clearAiChatHistory = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = String(req.user?._id || '');
+    if (userId) {
+      await redisDel(getAiChatRedisKey(userId));
+    }
+    res.json({ success: true, message: 'Chat history cleared.' });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || 'Failed to clear chat history' });
   }
 };
 
@@ -909,6 +952,40 @@ Rules you MUST follow:
     if (!isAdmin && reservedForUserId) {
       const updatedUser = await User.findById(reservedForUserId).select('aiUsage');
       nextQuota = computeUserQuota(updatedUser);
+    }
+
+    const userId = String(req.user?._id || '');
+    if (userId) {
+      try {
+        const key = getAiChatRedisKey(userId);
+        const existing = (await redisGet<StoredChatMessage[]>(key)) || [];
+        const nowTs = Date.now();
+        const updatedHistory: StoredChatMessage[] = [
+          ...(Array.isArray(existing) ? existing : []),
+          {
+            id: `u-${nowTs}`,
+            role: 'user' as const,
+            content: message.trim(),
+            timestamp: nowTs,
+          },
+          {
+            id: `a-${nowTs + 1}`,
+            role: 'assistant' as const,
+            content: replyText,
+            model: usedModel,
+            usedFallback,
+            timestamp: nowTs + 1,
+          },
+        ].slice(-MAX_STORED_CHAT_MESSAGES);
+
+        const ttlSeconds = nextQuota.resetAt
+          ? Math.max(60, Math.ceil((new Date(nextQuota.resetAt).getTime() - nowTs) / 1000))
+          : AI_CHAT_TTL_FALLBACK_SEC;
+
+        await redisSet(key, updatedHistory, ttlSeconds);
+      } catch (redisErr: any) {
+        console.warn('DriveFlow AI chat Redis save skipped:', redisErr?.message || redisErr);
+      }
     }
 
     res.json({

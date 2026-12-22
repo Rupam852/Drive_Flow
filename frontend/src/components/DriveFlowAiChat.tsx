@@ -829,13 +829,28 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
   const chatEpochRef = useRef<number>(0);
 
   const fetchStatus = async () => {
+    const reqEpoch = chatEpochRef.current;
     try {
       const { data } = await api.get('/ai/chat/status');
       setStatus(data);
+      if (reqEpoch === chatEpochRef.current && Array.isArray(data?.history)) {
+        setMessages((prev) => {
+          // Hydrate on initial load/refresh, or clear when 24h quota resets
+          if (prev.length === 0 && data.history.length > 0) {
+            setTabCache(cacheKey, data.history);
+            return data.history;
+          }
+          if (data.history.length === 0 && prev.length > 0 && !sending) {
+            setTabCache(cacheKey, []);
+            return [];
+          }
+          return prev;
+        });
+      }
     } catch {
       // ignore transient error
     } finally {
@@ -863,8 +878,13 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
 
   useEffect(() => {
     setTabCache(cacheKey, messages);
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, cacheKey]);
+    if (messages.length > 0 || sending) {
+      const el = messagesScrollRef.current;
+      if (el) {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      }
+    }
+  }, [messages, sending, cacheKey]);
 
   const handleSend = async (customPrompt?: string) => {
     const text = (customPrompt ?? input).trim();
@@ -945,11 +965,16 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
     setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const handleClearChat = () => {
+  const handleClearChat = async () => {
     if (sending) return;
     chatEpochRef.current += 1;
     setMessages([]);
     setTabCache(cacheKey, []);
+    try {
+      await api.delete('/ai/chat/history');
+    } catch {
+      // ignore transient error
+    }
   };
 
   const isDisabledForUser = role === 'user' && status && !status.enabledForUsers;
@@ -972,7 +997,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
   ];
 
   return (
-    <div className="max-w-5xl mx-auto flex flex-col h-[calc(100dvh-5rem)] sm:h-[calc(100dvh-5.25rem)]">
+    <div className="max-w-5xl mx-auto flex flex-col h-[calc(100dvh-6rem)] sm:h-[calc(100dvh-6.75rem)]">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 sm:pb-3 border-b border-[var(--color-border-val)] shrink-0">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -1045,7 +1070,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
       ) : (
         <>
           {/* Chat Messages Area */}
-          <div className="flex-1 min-h-0 overflow-y-auto py-3 sm:py-4 space-y-3.5 sm:space-y-4 pr-1">
+          <div ref={messagesScrollRef} className="flex-1 min-h-0 overflow-y-auto py-3 sm:py-4 space-y-3.5 sm:space-y-4 pr-1">
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center px-4 space-y-5">
                 <div className="w-14 h-14 rounded-3xl bg-gradient-to-br from-purple-500/20 to-indigo-500/15 border border-purple-500/25 flex items-center justify-center text-purple-400">
@@ -1056,7 +1081,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
                     Ask DriveFlow AI anything
                   </h2>
                   <p className="text-xs text-[var(--color-muted-val)] leading-relaxed">
-                    Ask about your DriveFlow folders &amp; files (including PDF, DOCX, and text contents), or get Algorithm + Source Code + Output and flowcharts. Chats reset on page refresh.
+                    Ask about your DriveFlow folders &amp; files (including PDF, DOCX, and text contents), or get Algorithm + Source Code + Output and visual diagrams. Chats are saved for 24h and auto-clear on quota reset.
                   </p>
                 </div>
 
@@ -1154,7 +1179,6 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
                 </div>
               </div>
             )}
-            <div ref={bottomRef} />
           </div>
 
           {/* Rate Limit Banner */}

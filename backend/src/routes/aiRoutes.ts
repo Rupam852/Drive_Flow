@@ -5,6 +5,7 @@ import {
   testAiConnection,
   assistNotification,
   getAiChatStatus,
+  clearAiChatHistory,
   toggleAiChatGlobal,
   chatWithDriveFlowAi,
 } from '../controllers/aiController';
@@ -15,6 +16,7 @@ const router = express.Router();
 // DriveFlow AI Chat (User + Admin)
 router.get('/chat/status', protect, getAiChatStatus);
 router.post('/chat', protect, chatWithDriveFlowAi);
+router.delete('/chat/history', protect, clearAiChatHistory);
 router.put('/chat/toggle', protect, admin, toggleAiChatGlobal);
 
 // Admin-protected AI Configuration and assistance endpoints
