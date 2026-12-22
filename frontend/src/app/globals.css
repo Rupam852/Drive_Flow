@@ -228,16 +228,6 @@ a[class*="from-purple-600"] {
 }
 
 /* ── Fast-Scroll & Touch GPU Performance Optimization ── */
-.overflow-y-auto {
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: contain;
-}
-
-.glass-card,
-.soft-glass-card {
-  contain: layout style;
-}
-
 @media (hover: none) and (pointer: coarse) {
   .glass,
   .glass-card,
