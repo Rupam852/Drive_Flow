@@ -75,6 +75,28 @@ export interface PushNotificationPayload {
 }
 
 /**
+ * Strip Markdown symbols (**, *, ###, `, links) for clean plain-text phone notifications
+ */
+function stripMarkdownForNotification(input: string): string {
+  if (!input) return '';
+  return input
+    .replace(/```[a-zA-Z0-9_-]*\r?\n?/g, '')
+    .replace(/```/g, '')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/\*\*\*([^*]+)\*\*\*/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/___([^_]+)___/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*|###|##/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
  * Send push notification to target devices or all devices
  */
 export async function sendPushNotification(payload: PushNotificationPayload) {
@@ -115,11 +137,14 @@ export async function sendPushNotification(payload: PushNotificationPayload) {
       return { success: true, sentCount: 0, reason: 'no_tokens_found' };
     }
 
+    const cleanTitle = stripMarkdownForNotification(payload.title);
+    const cleanBody = stripMarkdownForNotification(payload.body);
+
     const message: MulticastMessage = {
       tokens: targetTokens,
       notification: {
-        title: payload.title,
-        body: payload.body,
+        title: cleanTitle,
+        body: cleanBody,
       },
       data: {
         url: '/user/notifications',

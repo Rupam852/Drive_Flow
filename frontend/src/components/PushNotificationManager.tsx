@@ -133,9 +133,21 @@ export default function PushNotificationManager() {
 
             // Show a heads-up status bar notification on Android even when app is open
             try {
+              const cleanNotifText = (s: string) =>
+                s
+                  .replace(/```[a-zA-Z0-9_-]*\r?\n?|```/g, '')
+                  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+                  .replace(/^#{1,6}\s+/gm, '')
+                  .replace(/^\s*[-*]\s+/gm, '• ')
+                  .replace(/\*\*([^*]+)\*\*/g, '$1')
+                  .replace(/\*([^*\n]+)\*/g, '$1')
+                  .replace(/`([^`]+)`/g, '$1')
+                  .replace(/\*\*|###|##/g, '')
+                  .trim();
+
               await AppUpdateNotification.showAnnouncementNotification({
-                title: notification.title || 'DriveFlow Announcement',
-                body: notification.body || '',
+                title: cleanNotifText(notification.title || 'DriveFlow Announcement'),
+                body: cleanNotifText(notification.body || ''),
                 url: getTargetUrlForRole(notification.data?.url, notification.data?.notificationId),
                 notificationId: notification.data?.notificationId || '',
               });
