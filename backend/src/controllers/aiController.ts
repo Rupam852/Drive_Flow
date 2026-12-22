@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import axios from 'axios';
 import { AiConfig } from '../models/AiConfig';
+import { User } from '../models/User';
+import { AuthRequest } from '../middleware/authMiddleware';
 import { logActivity } from '../utils/logger';
 
 const DEFAULT_MODELS = [
@@ -580,6 +582,319 @@ STRICT ANTI-SPAM & REFINEMENT RULES:
     res.status(500).json({
       success: false,
       message: error.message || 'Internal server error while processing AI request',
+    });
+  }
+};
+
+// ══════════════════════════════════════════════════════════════════════════════
+// DRIVEFLOW AI CHAT (User 10/24h Limit + Admin Unlimited + Global/User Controls)
+// ══════════════════════════════════════════════════════════════════════════════
+
+const USER_AI_DAILY_LIMIT = 10;
+const AI_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+function computeUserQuota(user: any) {
+  const now = Date.now();
+  const windowStart = user?.aiUsage?.windowStart ? new Date(user.aiUsage.windowStart).getTime() : 0;
+  const inWindow = windowStart > 0 && now - windowStart < AI_WINDOW_MS;
+  const used = inWindow ? Number(user?.aiUsage?.count || 0) : 0;
+  const remaining = Math.max(0, USER_AI_DAILY_LIMIT - used);
+  const resetAt = inWindow ? new Date(windowStart + AI_WINDOW_MS).toISOString() : null;
+  return { limit: USER_AI_DAILY_LIMIT, used, remaining, resetAt, inWindow };
+}
+
+export const getAiChatStatus = async (req: AuthRequest, res: Response) => {
+  try {
+    const config = await getOrCreateAiConfig();
+    const isAdmin = req.user?.role === 'admin';
+    const userDoc = !isAdmin && req.user?._id ? await User.findById(req.user._id).select('aiChatBlocked aiUsage') : null;
+    const quota = isAdmin
+      ? { limit: null, used: 0, remaining: null, resetAt: null }
+      : computeUserQuota(userDoc);
+
+    res.json({
+      enabledForUsers: config.chatEnabledForUsers !== false,
+      isAdmin,
+      blocked: Boolean(userDoc?.aiChatBlocked),
+      hasApiKey: Boolean(config.geminiApiKey || (config.enableNvidiaFallback && config.nvidiaApiKey)),
+      quota,
+    });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message || 'Failed to load DriveFlow AI status' });
+  }
+};
+
+export const toggleAiChatGlobal = async (req: AuthRequest, res: Response) => {
+  try {
+    const config = await getOrCreateAiConfig();
+    const nextVal = typeof req.body?.enabled === 'boolean' ? req.body.enabled : !config.chatEnabledForUsers;
+    config.chatEnabledForUsers = nextVal;
+    await config.save();
+    await logActivity(
+      String(req.user?._id || ''),
+      nextVal ? 'ENABLED_AI_CHAT' : 'DISABLED_AI_CHAT',
+      `DriveFlow AI for users set to ${nextVal}`
+    );
+    res.json({
+      success: true,
+      enabledForUsers: config.chatEnabledForUsers,
+      message: nextVal ? 'DriveFlow AI enabled for users' : 'DriveFlow AI disabled for users',
+    });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message || 'Failed to toggle DriveFlow AI' });
+  }
+};
+
+export const chatWithDriveFlowAi = async (req: AuthRequest, res: Response) => {
+  try {
+    const { message, history = [] } = req.body as {
+      message?: string;
+      history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+    };
+
+    if (typeof message !== 'string' || !message.trim()) {
+      res.status(400).json({ success: false, message: 'Please enter a valid text message.' });
+      return;
+    }
+
+    const config = await getOrCreateAiConfig();
+    const isAdmin = req.user?.role === 'admin';
+    let reservedForUserId: string | null = null;
+
+    if (!isAdmin) {
+      if (config.chatEnabledForUsers === false) {
+        res.status(403).json({
+          success: false,
+          code: 'FEATURE_DISABLED',
+          message: 'This feature is turned off by Admin. Please contact Admin.',
+        });
+        return;
+      }
+
+      const now = new Date();
+      const cutoff = new Date(now.getTime() - AI_WINDOW_MS);
+
+      // Atomic reservation within active 24h window
+      let reservedUser = await User.findOneAndUpdate(
+        {
+          _id: req.user?._id,
+          aiChatBlocked: { $ne: true },
+          'aiUsage.windowStart': { $gt: cutoff },
+          'aiUsage.count': { $lt: USER_AI_DAILY_LIMIT },
+        },
+        { $inc: { 'aiUsage.count': 1 } },
+        { new: true }
+      );
+
+      // If not in active window, atomically start a new 24h window
+      if (!reservedUser) {
+        reservedUser = await User.findOneAndUpdate(
+          {
+            _id: req.user?._id,
+            aiChatBlocked: { $ne: true },
+            $or: [
+              { 'aiUsage.windowStart': null },
+              { 'aiUsage.windowStart': { $exists: false } },
+              { 'aiUsage.windowStart': { $lte: cutoff } },
+            ],
+          },
+          { $set: { 'aiUsage.count': 1, 'aiUsage.windowStart': now } },
+          { new: true }
+        );
+      }
+
+      if (!reservedUser) {
+        const existingUser = await User.findById(req.user?._id).select('aiChatBlocked aiUsage');
+        if (!existingUser) {
+          res.status(401).json({ success: false, message: 'User not found.' });
+          return;
+        }
+        if (existingUser.aiChatBlocked) {
+          res.status(403).json({
+            success: false,
+            code: 'USER_BLOCKED',
+            message: 'Your access to DriveFlow AI has been restricted by Admin. Please contact Admin.',
+          });
+          return;
+        }
+        const quota = computeUserQuota(existingUser);
+        res.status(429).json({
+          success: false,
+          code: 'RATE_LIMIT',
+          message: 'Daily limit of 10 messages reached. Your quota will refill after 24 hours.',
+          quota,
+        });
+        return;
+      }
+
+      reservedForUserId = String(reservedUser._id);
+    }
+
+    if (!config.geminiApiKey && !(config.enableNvidiaFallback && config.nvidiaApiKey)) {
+      if (reservedForUserId) {
+        await User.updateOne(
+          { _id: reservedForUserId, 'aiUsage.count': { $gt: 0 } },
+          { $inc: { 'aiUsage.count': -1 } }
+        );
+      }
+      res.status(400).json({
+        success: false,
+        code: 'NO_API_KEY',
+        message: 'AI API keys are not configured yet. Please configure Gemini or NVIDIA API key in AI Configuration.',
+      });
+      return;
+    }
+
+    const systemPrompt = `You are DriveFlow AI, a helpful, accurate, and concise assistant built into DriveFlow.
+Rules you MUST follow:
+1. Help users and admins with assignment questions, coding, algorithms, study topics, explanations, and general questions.
+2. If the user asks for a specific format (e.g. Algorithm, Source Code, Output, Explanation, Steps, Table), follow that exact structure clearly with proper headings and fenced code blocks (\`\`\`lang ... \`\`\`).
+3. If the answer is long or involves a step-by-step process, algorithm flow, or architecture where a flowchart helps, include a clean Mermaid flowchart block using \`\`\`mermaid
+flowchart TD
+...
+\`\`\` (keep node labels short, alphanumeric/simple punctuation, and wrap labels containing spaces/parentheses in double quotes like A["Step 1: Start"]).
+4. Do NOT generate images, photos, or claim to accept uploaded images. If asked to generate or edit an image/photo, politely explain that DriveFlow AI is text-only and cannot generate images (offer a Mermaid flowchart or text explanation instead if helpful).
+5. Use clean Markdown formatting (headings, bold, lists, code blocks) so the UI renders everything cleanly.`;
+
+    const trimmedHistory = Array.isArray(history)
+      ? history
+          .slice(-8)
+          .filter((m) => m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant'))
+      : [];
+
+    const primaryModel = config.selectedModel || 'gemini-3.5-flash-lite';
+    const modelsToTry = config.enableAutoFallback
+      ? [primaryModel, ...DEFAULT_MODELS.filter((m) => m !== primaryModel)]
+      : [primaryModel];
+
+    let replyText = '';
+    let usedModel = '';
+    let usedFallback = false;
+    let lastError: any = null;
+
+    if (config.geminiApiKey) {
+      const geminiContents = [
+        ...trimmedHistory.map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.content }],
+        })),
+        { role: 'user', parts: [{ text: message.trim() }] },
+      ];
+
+      for (let i = 0; i < modelsToTry.length; i++) {
+        const model = modelsToTry[i];
+        try {
+          const response = await axios.post(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.geminiApiKey}`,
+            {
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: geminiContents,
+              generationConfig: {
+                temperature: config.temperature ?? 0.7,
+                maxOutputTokens: 2048,
+              },
+            },
+            {
+              headers: { 'Content-Type': 'application/json' },
+              timeout: 25000,
+            }
+          );
+
+          const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+          if (text) {
+            replyText = text;
+            usedModel = model;
+            usedFallback = i > 0;
+            break;
+          }
+        } catch (apiErr: any) {
+          lastError = apiErr;
+          const errMsg = apiErr.response?.data?.error?.message || apiErr.message || '';
+          if (errMsg.includes('API_KEY_INVALID') || apiErr.response?.status === 401 || apiErr.response?.status === 403) {
+            break;
+          }
+        }
+      }
+    }
+
+    if (!replyText && config.enableNvidiaFallback && config.nvidiaApiKey) {
+      const nvidiaModel = config.nvidiaModel || 'nvidia/nemotron-3.5-lightning-30b-a3b';
+      try {
+        const nvidiaMessages = [
+          { role: 'system', content: systemPrompt },
+          ...trimmedHistory.map((m) => ({ role: m.role, content: m.content })),
+          { role: 'user', content: message.trim() },
+        ];
+        const nvidiaResponse = await axios.post(
+          'https://integrate.api.nvidia.com/v1/chat/completions',
+          {
+            model: nvidiaModel,
+            messages: nvidiaMessages,
+            temperature: config.temperature ?? 0.7,
+            max_tokens: 2048,
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${config.nvidiaApiKey}`,
+            },
+            timeout: 30000,
+          }
+        );
+
+        const text = nvidiaResponse.data?.choices?.[0]?.message?.content?.trim() || '';
+        if (text) {
+          replyText = text;
+          usedModel = `nvidia:${nvidiaModel}`;
+          usedFallback = true;
+        }
+      } catch (nvidiaErr: any) {
+        if (!lastError) lastError = nvidiaErr;
+      }
+    }
+
+    if (!replyText) {
+      if (reservedForUserId) {
+        await User.updateOne(
+          { _id: reservedForUserId, 'aiUsage.count': { $gt: 0 } },
+          { $inc: { 'aiUsage.count': -1 } }
+        );
+      }
+      const errMsg =
+        lastError?.response?.data?.error?.message ||
+        lastError?.message ||
+        'AI request failed across all configured providers. Please check your API keys in AI Configuration.';
+      res.status(502).json({
+        success: false,
+        code: 'PROVIDER_ERROR',
+        message: errMsg,
+      });
+      return;
+    }
+
+    let nextQuota: { limit: number | null; used: number; remaining: number | null; resetAt: string | null } = {
+      limit: null,
+      used: 0,
+      remaining: null,
+      resetAt: null,
+    };
+
+    if (!isAdmin && reservedForUserId) {
+      const updatedUser = await User.findById(reservedForUserId).select('aiUsage');
+      nextQuota = computeUserQuota(updatedUser);
+    }
+
+    res.json({
+      success: true,
+      reply: replyText,
+      model: usedModel,
+      usedFallback,
+      quota: nextQuota,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Internal server error in DriveFlow AI',
     });
   }
 };

@@ -173,6 +173,31 @@ export const deleteUser = async (req: Request, res: Response) => {
   }
 };
 
+// @desc    Toggle AI Chat block for a specific user (Admin only)
+// @route   PUT /api/users/:id/ai-block
+// @access  Private/Admin
+export const toggleAiBlockUser = async (req: Request, res: Response) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      res.status(404).json({ message: 'User not found' });
+      return;
+    }
+    if (user.role === 'admin') {
+      res.status(400).json({ message: 'Cannot block an admin account' });
+      return;
+    }
+    user.aiChatBlocked = typeof req.body?.blocked === 'boolean' ? req.body.blocked : !user.aiChatBlocked;
+    const updatedUser = await user.save();
+    res.json({
+      message: updatedUser.aiChatBlocked ? 'User blocked from DriveFlow AI' : 'User unblocked from DriveFlow AI',
+      user: updatedUser,
+    });
+  } catch (error) {
+    res.status(500).json({ message: (error as Error).message });
+  }
+};
+
 // @desc    Send email notification to single user, selected users, or broadcast to all (Admin only)
 // @route   POST /api/users/notify
 // @access  Private/Admin

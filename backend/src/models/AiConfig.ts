@@ -11,6 +11,8 @@ export interface IAiConfig extends Document {
   nvidiaApiKey: string;
   enableNvidiaFallback: boolean;
   nvidiaModel: string;
+  // DriveFlow AI Chat toggle for users
+  chatEnabledForUsers: boolean;
   // Test metadata
   lastTestedAt?: Date;
   lastTestStatus?: 'success' | 'failed';
@@ -65,6 +67,10 @@ const aiConfigSchema = new Schema<IAiConfig>(
     nvidiaModel: {
       type: String,
       default: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+    },
+    chatEnabledForUsers: {
+      type: Boolean,
+      default: true,
     },
     // Test metadata
     lastTestedAt: {

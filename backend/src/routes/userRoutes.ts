@@ -1,5 +1,5 @@
 import express from 'express';
-import { getUsers, approveUser, rejectUser, pendingUser, suspendUser, deleteUser, sendNotification, getPreferences, updatePreferences, getSessions, revokeSession, revokeOtherSessions } from '../controllers/userController';
+import { getUsers, approveUser, rejectUser, pendingUser, suspendUser, toggleAiBlockUser, deleteUser, sendNotification, getPreferences, updatePreferences, getSessions, revokeSession, revokeOtherSessions } from '../controllers/userController';
 import { protect, admin } from '../middleware/authMiddleware';
 
 const router = express.Router();
@@ -20,6 +20,7 @@ router.put('/:id/approve', protect, admin, approveUser);
 router.put('/:id/reject', protect, admin, rejectUser);
 router.put('/:id/pending', protect, admin, pendingUser);
 router.put('/:id/suspend', protect, admin, suspendUser);
+router.put('/:id/ai-block', protect, admin, toggleAiBlockUser);
 router.delete('/:id', protect, admin, deleteUser);
 
 export default router;

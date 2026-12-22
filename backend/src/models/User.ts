@@ -19,6 +19,11 @@ export interface IUser extends Document {
     keepLoggedIn: boolean;
     glassThemeEnabled: boolean;
   };
+  aiChatBlocked?: boolean;
+  aiUsage?: {
+    count: number;
+    windowStart: Date;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,6 +51,11 @@ const userSchema = new Schema<IUser>(
       floatingDockEnabled: { type: Boolean, default: false },
       keepLoggedIn: { type: Boolean, default: false },
       glassThemeEnabled: { type: Boolean, default: true },
+    },
+    aiChatBlocked: { type: Boolean, default: false },
+    aiUsage: {
+      count: { type: Number, default: 0 },
+      windowStart: { type: Date, default: null },
     },
   },
   { timestamps: true }

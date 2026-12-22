@@ -14,6 +14,7 @@ import {
   X,
   MoreVertical,
   Ban,
+  Sparkles,
 } from 'lucide-react';
 import api from '@/lib/api';
 import ResponsiveActionMenu from '@/components/ResponsiveActionMenu';
@@ -24,6 +25,7 @@ interface User {
   email: string;
   role: string;
   status: 'pending' | 'approved' | 'rejected' | 'suspended';
+  aiChatBlocked?: boolean;
   profilePic?: string;
   createdAt: string;
 }
@@ -339,9 +341,16 @@ export default function AdminUsersPage() {
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-[var(--foreground)] truncate">
-                            {user.name}
-                          </p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="text-sm font-semibold text-[var(--foreground)] truncate">
+                              {user.name}
+                            </p>
+                            {user.aiChatBlocked && (
+                              <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/25 shrink-0">
+                                AI Blocked
+                              </span>
+                            )}
+                          </div>
                           <p className="sm:hidden text-xs text-[var(--color-muted-val)] truncate">
                             {user.email}
                           </p>
@@ -475,6 +484,35 @@ export default function AdminUsersPage() {
             )}
 
             <div className="my-1 border-t border-[var(--color-border-val)]" />
+
+            <button
+              type="button"
+              onClick={async () => {
+                const target = openActionMenu.user;
+                setOpenActionMenu(null);
+                try {
+                  await api.put(`/users/${target._id}/ai-block`, {
+                    blocked: !target.aiChatBlocked,
+                  });
+                  setUsers((prev) =>
+                    prev.map((u) =>
+                      u._id === target._id ? { ...u, aiChatBlocked: !target.aiChatBlocked } : u
+                    )
+                  );
+                  if (adminUsersMemoryCache) {
+                    adminUsersMemoryCache = adminUsersMemoryCache.map((u) =>
+                      u._id === target._id ? { ...u, aiChatBlocked: !target.aiChatBlocked } : u
+                    );
+                  }
+                } catch (err) {
+                  console.error('Failed to update AI access:', err);
+                }
+              }}
+              className="flex items-center gap-3.5 w-full px-4 py-3 text-sm font-semibold text-purple-500 dark:text-purple-400 hover:bg-purple-500/10 rounded-xl transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-[18px] h-[18px] shrink-0" />
+              <span>{openActionMenu.user.aiChatBlocked ? 'Unblock DriveFlow AI' : 'Block from DriveFlow AI'}</span>
+            </button>
 
             <button
               type="button"

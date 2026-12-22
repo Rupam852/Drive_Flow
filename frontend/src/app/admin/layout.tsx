@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, Users, FolderOpen, LogOut, Menu, X,
-  HardDrive, Smartphone, RefreshCw, Bell, User, Sparkles, Settings,
+  HardDrive, Smartphone, RefreshCw, Bell, User, Sparkles, Settings, Bot,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
@@ -28,6 +28,7 @@ import {
 const navItems = [
   { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
   { label: 'Files', href: '/admin/files', icon: FolderOpen },
+  { label: 'DriveFlow AI', href: '/admin/ai', icon: Bot },
   { label: 'Users', href: '/admin/users', icon: Users },
   { label: 'Notifications', href: '/admin/notifications', icon: Bell },
   { label: 'AI Configuration', href: '/admin/ai-config', icon: Sparkles },

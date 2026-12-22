@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.revokeOtherSessions = exports.revokeSession = exports.getSessions = exports.updatePreferences = exports.getPreferences = exports.sendNotification = exports.deleteUser = exports.suspendUser = exports.pendingUser = exports.rejectUser = exports.approveUser = exports.getUsers = void 0;
+exports.revokeOtherSessions = exports.revokeSession = exports.getSessions = exports.updatePreferences = exports.getPreferences = exports.sendNotification = exports.toggleAiBlockUser = exports.deleteUser = exports.suspendUser = exports.pendingUser = exports.rejectUser = exports.approveUser = exports.getUsers = void 0;
 const User_1 = require("../models/User");
 const DeviceSession_1 = require("../models/DeviceSession");
 const deviceSession_1 = require("../utils/deviceSession");
@@ -182,6 +182,32 @@ const deleteUser = async (req, res) => {
     }
 };
 exports.deleteUser = deleteUser;
+// @desc    Toggle AI Chat block for a specific user (Admin only)
+// @route   PUT /api/users/:id/ai-block
+// @access  Private/Admin
+const toggleAiBlockUser = async (req, res) => {
+    try {
+        const user = await User_1.User.findById(req.params.id);
+        if (!user) {
+            res.status(404).json({ message: 'User not found' });
+            return;
+        }
+        if (user.role === 'admin') {
+            res.status(400).json({ message: 'Cannot block an admin account' });
+            return;
+        }
+        user.aiChatBlocked = typeof req.body?.blocked === 'boolean' ? req.body.blocked : !user.aiChatBlocked;
+        const updatedUser = await user.save();
+        res.json({
+            message: updatedUser.aiChatBlocked ? 'User blocked from DriveFlow AI' : 'User unblocked from DriveFlow AI',
+            user: updatedUser,
+        });
+    }
+    catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+exports.toggleAiBlockUser = toggleAiBlockUser;
 // @desc    Send email notification to single user, selected users, or broadcast to all (Admin only)
 // @route   POST /api/users/notify
 // @access  Private/Admin

@@ -18,6 +18,11 @@ export interface IUser extends Document {
         keepLoggedIn: boolean;
         glassThemeEnabled: boolean;
     };
+    aiChatBlocked?: boolean;
+    aiUsage?: {
+        count: number;
+        windowStart: Date;
+    };
     createdAt: Date;
     updatedAt: Date;
 }

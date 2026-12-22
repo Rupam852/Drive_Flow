@@ -58,6 +58,11 @@ const userSchema = new mongoose_1.Schema({
         keepLoggedIn: { type: Boolean, default: false },
         glassThemeEnabled: { type: Boolean, default: true },
     },
+    aiChatBlocked: { type: Boolean, default: false },
+    aiUsage: {
+        count: { type: Number, default: 0 },
+        windowStart: { type: Date, default: null },
+    },
 }, { timestamps: true });
 exports.User = mongoose_1.default.model('User', userSchema);
 //# sourceMappingURL=User.js.map

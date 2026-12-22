@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, FolderOpen, LogOut, Menu, X, HardDrive, User as UserIcon, Smartphone, RefreshCw, Bell, Settings, ShieldAlert, Mail } from 'lucide-react';
+import { LayoutDashboard, FolderOpen, LogOut, Menu, X, HardDrive, User as UserIcon, Smartphone, RefreshCw, Bell, Settings, ShieldAlert, Mail, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
 import { useInactivityTimeout, useSessionHeartbeat } from '@/hooks/useInactivityTimeout';
@@ -27,6 +27,7 @@ import {
 const navItems = [
   { label: 'Dashboard', href: '/user/dashboard', icon: LayoutDashboard },
   { label: 'My Files', href: '/user/files', icon: FolderOpen },
+  { label: 'DriveFlow AI', href: '/user/ai', icon: Sparkles },
   { label: 'Notifications', href: '/user/notifications', icon: Bell },
   { label: 'Profile', href: '/user/profile', icon: UserIcon },
   { label: 'Settings', href: '/user/settings', icon: Settings },

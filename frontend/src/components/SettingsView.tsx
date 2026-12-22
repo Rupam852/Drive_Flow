@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -71,6 +71,43 @@ export default function SettingsView({ role }: SettingsViewProps) {
   const [confirmTarget, setConfirmTarget] = useState<
     { type: 'single'; session: DeviceSessionItem } | { type: 'others' } | null
   >(null);
+
+  // Admin-only Global DriveFlow AI User Access toggle
+  const [aiChatEnabled, setAiChatEnabled] = useState<boolean>(true);
+  const [aiChatLoaded, setAiChatLoaded] = useState<boolean>(false);
+  const [togglingAiChat, setTogglingAiChat] = useState<boolean>(false);
+  const aiMutatedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (role !== 'admin') return;
+    let active = true;
+    api.get('/ai/chat/status').then((res) => {
+      if (!active) return;
+      if (!aiMutatedRef.current && typeof res.data?.enabledForUsers === 'boolean') {
+        setAiChatEnabled(res.data.enabledForUsers);
+      }
+      setAiChatLoaded(true);
+    }).catch(() => {
+      if (active) setAiChatLoaded(true);
+    });
+    return () => { active = false; };
+  }, [role]);
+
+  const handleToggleAiChatGlobal = async () => {
+    if (togglingAiChat || !aiChatLoaded) return;
+    setTogglingAiChat(true);
+    aiMutatedRef.current = true;
+    try {
+      const nextVal = !aiChatEnabled;
+      const res = await api.put('/ai/chat/toggle', { enabled: nextVal });
+      setAiChatEnabled(Boolean(res.data?.enabledForUsers));
+      showToast(res.data?.message || (nextVal ? 'DriveFlow AI enabled for users' : 'DriveFlow AI disabled for users'));
+    } catch {
+      showToast('Failed to update DriveFlow AI setting', 'error');
+    } finally {
+      setTogglingAiChat(false);
+    }
+  };
 
   const fetchSessions = useCallback(async (force = false) => {
     if (!force && getTabCache<DeviceSessionItem[]>(`settings:sessions:${role}`)) {
@@ -295,6 +332,39 @@ export default function SettingsView({ role }: SettingsViewProps) {
             </div>
           );
         })}
+
+        {role === 'admin' && (
+          <div className="px-5 py-4 sm:px-6 sm:py-5 flex items-center justify-between gap-4 hover:bg-slate-100/50 dark:hover:bg-white/[0.02] transition-colors">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 text-purple-500 bg-purple-500/12 border-purple-500/25">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-semibold text-[var(--foreground)]">DriveFlow AI (User Access)</h3>
+                <p className="text-xs text-[var(--color-muted-val)] mt-0.5 leading-snug">
+                  Turn DriveFlow AI on or off for all users. Admin access always stays enabled.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={aiChatEnabled}
+              disabled={togglingAiChat || !aiChatLoaded}
+              onClick={handleToggleAiChatGlobal}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 cursor-pointer ${
+                aiChatEnabled ? 'bg-purple-600' : 'bg-slate-300 dark:bg-white/15'
+              } ${togglingAiChat || !aiChatLoaded ? 'opacity-60' : ''}`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                  aiChatEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Logged-in Devices Section */}

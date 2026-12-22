@@ -309,7 +309,10 @@ function AdminFilesContent() {
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
+  const [downloadOutcome, setDownloadOutcome] = useState<'active' | 'success' | 'error'>('active');
   const [downloadedBytes, setDownloadedBytes] = useState<number>(0);
+  const downloadOpRef = useRef<number>(0);
+  const downloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [canShareMobile, setCanShareMobile] = useState(false);
 
   useEffect(() => {
@@ -328,6 +331,13 @@ function AdminFilesContent() {
   });
 
   useEffect(() => {
+    if (downloadProgress === -1) {
+      if (downloadTimerRef.current) {
+        clearTimeout(downloadTimerRef.current);
+        downloadTimerRef.current = null;
+      }
+      setDownloadOutcome('active');
+    }
     if (downloadProgress === null) {
       setDownloadedBytes(0);
     }
@@ -353,30 +363,71 @@ function AdminFilesContent() {
 
   const handleShareFile = async (file: DriveFile) => {
     if (isFolder(file)) return;
-    setDownloadedBytes(0);
-    setDownloadProgress(-1);
+    const opId = startDownloadProgress();
     try {
       const response = await api.get(`/files/${file.id}/download`, {
         responseType: 'blob',
         onDownloadProgress: (pe) => {
+          if (opId !== downloadOpRef.current) return;
           setDownloadedBytes(pe.loaded || 0);
           if (pe.total && pe.total > 0) {
             setDownloadProgress(Math.min(99, Math.round((pe.loaded * 100) / pe.total)));
           }
         },
       });
-      await finishDownloadModal();
+      if (opId === downloadOpRef.current) {
+        setDownloadProgress(null);
+        setDownloadOutcome('active');
+      }
       await shareDownloadedBlob(response.data, file.name, response.data?.type || file.mimeType);
     } catch (e) {
-      setDownloadProgress(null);
+      await failDownloadModal(opId);
       addToast('Failed to share file', 'error');
     }
   };
 
-  const finishDownloadModal = async () => {
+  const startDownloadProgress = () => {
+    if (downloadTimerRef.current) {
+      clearTimeout(downloadTimerRef.current);
+      downloadTimerRef.current = null;
+    }
+    downloadOpRef.current += 1;
+    setDownloadOutcome('active');
+    setDownloadedBytes(0);
+    setDownloadProgress(-1);
+    return downloadOpRef.current;
+  };
+
+  const finishDownloadModal = async (opId?: number) => {
+    if (opId !== undefined && opId !== downloadOpRef.current) return;
+    if (downloadTimerRef.current) clearTimeout(downloadTimerRef.current);
+    setDownloadOutcome('success');
     setDownloadProgress(100);
-    await new Promise(resolve => setTimeout(resolve, 450));
-    setDownloadProgress(null);
+    await new Promise<void>(resolve => {
+      downloadTimerRef.current = setTimeout(() => {
+        if (opId === undefined || opId === downloadOpRef.current) {
+          setDownloadProgress(null);
+          setDownloadOutcome('active');
+        }
+        resolve();
+      }, 1400);
+    });
+  };
+
+  const failDownloadModal = async (opId?: number) => {
+    if (opId !== undefined && opId !== downloadOpRef.current) return;
+    if (downloadTimerRef.current) clearTimeout(downloadTimerRef.current);
+    setDownloadOutcome('error');
+    setDownloadProgress(0);
+    await new Promise<void>(resolve => {
+      downloadTimerRef.current = setTimeout(() => {
+        if (opId === undefined || opId === downloadOpRef.current) {
+          setDownloadProgress(null);
+          setDownloadOutcome('active');
+        }
+        resolve();
+      }, 1800);
+    });
   };
 
   // Real-time Overall Upload Progress based on bytes
@@ -1788,7 +1839,7 @@ function AdminFilesContent() {
       setSelected(new Set());
     } catch (e: any) {
       addToast('Bulk download failed', 'error');
-      setDownloadProgress(null);
+      await failDownloadModal();
       if (isNative) {
         let dlToken = '';
         try {
@@ -1822,7 +1873,7 @@ function AdminFilesContent() {
       const res = await api.post('/files/download-token', { fileId: file.id });
       dlToken = res.data.downloadToken;
     } catch (e) {
-      setDownloadProgress(null);
+      await failDownloadModal();
       addToast('Download failed to start', 'error');
       return;
     }
@@ -1889,7 +1940,7 @@ function AdminFilesContent() {
         await finishDownloadModal();
       } catch (e) {
         addToast('Conversion download failed', 'error');
-        setDownloadProgress(null);
+        await failDownloadModal();
         if (isNative) {
           window.open(url, '_system');
         }
@@ -1959,7 +2010,7 @@ function AdminFilesContent() {
         await finishDownloadModal();
       } catch (e) {
         addToast('Folder download failed', 'error');
-        setDownloadProgress(null);
+        await failDownloadModal();
         if (isNative) {
           window.open(url, '_system');
         }
@@ -2022,7 +2073,7 @@ function AdminFilesContent() {
       await finishDownloadModal();
     } catch (e) {
       addToast('Download failed', 'error');
-      setDownloadProgress(null);
+      await failDownloadModal();
       if (isNative) {
         window.open(url, '_system');
       }
@@ -3830,20 +3881,32 @@ function AdminFilesContent() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.14, ease: 'easeOut' }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-black/70 backdrop-blur-xs">
-              <motion.div initial={{ scale: 0.92, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.92, opacity: 0 }} transition={{ duration: 0.14, ease: 'easeOut' }}
+              <motion.div initial={{ scale: 0.92, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.92, opacity: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                 className="glass-card p-8 rounded-3xl w-[85vw] sm:max-w-xs text-center border border-white/20 shadow-2xl relative overflow-hidden">
 
-                {/* Static Premium Green Active Badge on Top Right */}
-                <div className="absolute top-4 right-4 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-semibold tracking-wide">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  <span>Active</span>
+                {/* Status Badge on Top Right */}
+                <div className={`absolute top-4 right-4 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold tracking-wide border ${
+                  downloadOutcome === 'error'
+                    ? 'bg-rose-500/12 border-rose-500/25 text-rose-400'
+                    : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${downloadOutcome === 'error' ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+                  <span>{downloadOutcome === 'success' ? 'Success' : downloadOutcome === 'error' ? 'Failed' : 'Active'}</span>
                 </div>
 
                 {/* Circular Progress */}
                 <div className="relative w-24 h-24 mx-auto mb-6 mt-2">
-                  {downloadProgress === -1 ? (
+                  {downloadOutcome === 'success' ? (
+                    <div className="w-full h-full rounded-full bg-emerald-500/15 border-4 border-emerald-500/40 flex items-center justify-center">
+                      <CheckCircle className="w-11 h-11 text-emerald-500" />
+                    </div>
+                  ) : downloadOutcome === 'error' ? (
+                    <div className="w-full h-full rounded-full bg-rose-500/15 border-4 border-rose-500/40 flex items-center justify-center">
+                      <AlertCircle className="w-11 h-11 text-rose-500" />
+                    </div>
+                  ) : downloadProgress === -1 ? (
                     <svg viewBox="0 0 96 96" className="w-full h-full animate-spin" style={{ animationDuration: '1.4s' }}>
                       <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(148,163,184,0.18)" strokeWidth="8" />
                       <circle
@@ -3885,36 +3948,46 @@ function AdminFilesContent() {
                       </defs>
                     </svg>
                   )}
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <motion.span
-                      key={downloadProgress === -1 ? (downloadedBytes > 0 ? 'bytes' : 'prep') : 'real'}
-                      initial={{ scale: 0.9, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      className="text-sm sm:text-base font-bold text-[var(--foreground)] tabular-nums px-1 text-center"
-                    >
-                      {downloadProgress === -1
-                        ? (downloadedBytes > 0 ? fmt(String(downloadedBytes)) : '...')
-                        : `${downloadProgress}%`
-                      }
-                    </motion.span>
-                  </div>
+                  {downloadOutcome === 'active' && (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <motion.span
+                        key={downloadProgress === -1 ? 'indeterminate' : 'percent'}
+                        initial={{ scale: 0.9, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        className="text-sm sm:text-base font-bold text-[var(--foreground)] tabular-nums px-1 text-center"
+                      >
+                        {downloadProgress === -1
+                          ? <ArrowDown className="w-6 h-6 text-sky-500 animate-bounce" />
+                          : `${downloadProgress}%`
+                        }
+                      </motion.span>
+                    </div>
+                  )}
                 </div>
 
                 <h3 className="text-lg font-bold text-[var(--foreground)] mb-1">
-                  {downloadProgress === -1
-                    ? (downloadedBytes > 0 ? 'Downloading...' : 'Preparing...')
-                    : downloadProgress === 100
-                      ? '100% Complete!'
-                      : `Downloading ${downloadProgress}%`}
+                  {downloadOutcome === 'success'
+                    ? 'Download Complete!'
+                    : downloadOutcome === 'error'
+                      ? 'Download Failed'
+                      : downloadProgress === -1
+                        ? (downloadedBytes > 0 ? 'Downloading...' : 'Preparing...')
+                        : downloadProgress === 100
+                          ? '100% Complete!'
+                          : `Downloading ${downloadProgress}%`}
                 </h3>
                 <p className="text-xs text-[var(--color-muted-val)] leading-relaxed">
-                  {downloadProgress === -1
-                    ? (downloadedBytes > 0
-                        ? `${fmt(String(downloadedBytes))} received • Transferring ZIP data...`
-                        : 'Zipping & preparing your files on cloud, please wait...')
-                    : downloadProgress === 100
-                      ? 'File downloaded successfully'
-                      : `${downloadedBytes > 0 ? `${fmt(String(downloadedBytes))} transferred` : 'Downloading your files...'}`}
+                  {downloadOutcome === 'success'
+                    ? 'Your file is ready and saved successfully'
+                    : downloadOutcome === 'error'
+                      ? 'Something went wrong. Please try again.'
+                      : downloadProgress === -1
+                        ? (downloadedBytes > 0
+                            ? 'Transferring file data...'
+                            : 'Preparing your download, please wait...')
+                        : downloadProgress === 100
+                          ? 'File downloaded successfully'
+                          : 'Downloading your files...'}
                 </p>
 
                 {/* Progress bar */}
@@ -3936,7 +4009,7 @@ function AdminFilesContent() {
 
                 {/* Reassurance Note */}
                 <p className="mt-5 text-[11px] text-[var(--color-muted-val)] bg-slate-100/80 dark:bg-white/5 py-2 px-3 rounded-xl border border-[var(--color-border-val)] leading-snug">
-                  ⚡ Large ZIPs take a moment to compress on cloud. Please keep app open.
+                  ⚡ Large files may take a moment to download. Please keep app open.
                 </p>
 
               </motion.div>

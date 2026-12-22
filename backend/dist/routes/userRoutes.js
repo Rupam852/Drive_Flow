@@ -21,6 +21,7 @@ router.put('/:id/approve', authMiddleware_1.protect, authMiddleware_1.admin, use
 router.put('/:id/reject', authMiddleware_1.protect, authMiddleware_1.admin, userController_1.rejectUser);
 router.put('/:id/pending', authMiddleware_1.protect, authMiddleware_1.admin, userController_1.pendingUser);
 router.put('/:id/suspend', authMiddleware_1.protect, authMiddleware_1.admin, userController_1.suspendUser);
+router.put('/:id/ai-block', authMiddleware_1.protect, authMiddleware_1.admin, userController_1.toggleAiBlockUser);
 router.delete('/:id', authMiddleware_1.protect, authMiddleware_1.admin, userController_1.deleteUser);
 exports.default = router;
 //# sourceMappingURL=userRoutes.js.map
