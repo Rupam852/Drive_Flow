@@ -46,9 +46,16 @@ const authLimiter = rateLimit({
 });
 
 // Middleware - CORS configuration supporting Vercel, Cloudflare Pages + Capacitor Android/iOS mobile app
+const extraAllowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 const allowedOrigins = [
   process.env.FRONTEND_URL,          // https://driveflowrupam.vercel.app
   process.env.CLOUDFLARE_FRONTEND_URL,
+  ...extraAllowedOrigins,
+  'https://driveflow.rupam.space',
   'https://driveflowrupam.pages.dev',
   'https://driveflowrupam.vercel.app',
   'http://localhost',                 // Capacitor Android WebView
