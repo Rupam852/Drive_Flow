@@ -337,7 +337,7 @@ const normalizePreferences = (prefs?: {
 }) => ({
   floatingDockEnabled: prefs?.floatingDockEnabled ?? false,
   keepLoggedIn: prefs?.keepLoggedIn ?? false,
-  glassThemeEnabled: prefs?.glassThemeEnabled ?? true,
+  glassThemeEnabled: prefs?.glassThemeEnabled ?? false,
 });
 
 // @desc  Get current user's synced UI/session preferences

@@ -50,7 +50,7 @@ const userSchema = new Schema<IUser>(
     preferences: {
       floatingDockEnabled: { type: Boolean, default: false },
       keepLoggedIn: { type: Boolean, default: false },
-      glassThemeEnabled: { type: Boolean, default: true },
+      glassThemeEnabled: { type: Boolean, default: false },
     },
     aiChatBlocked: { type: Boolean, default: false },
     aiUsage: {

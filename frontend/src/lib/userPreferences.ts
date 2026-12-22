@@ -9,7 +9,7 @@ export interface UserPreferences {
 export const DEFAULT_PREFERENCES: UserPreferences = {
   floatingDockEnabled: false,
   keepLoggedIn: false,
-  glassThemeEnabled: true,
+  glassThemeEnabled: false,
 };
 
 const getStorageKey = (role: 'user' | 'admin') => `driveflow_prefs_${role}`;
@@ -23,7 +23,7 @@ export function getStoredPreferences(role: 'user' | 'admin'): UserPreferences {
     return {
       floatingDockEnabled: typeof parsed.floatingDockEnabled === 'boolean' ? parsed.floatingDockEnabled : false,
       keepLoggedIn: typeof parsed.keepLoggedIn === 'boolean' ? parsed.keepLoggedIn : false,
-      glassThemeEnabled: typeof parsed.glassThemeEnabled === 'boolean' ? parsed.glassThemeEnabled : true,
+      glassThemeEnabled: typeof parsed.glassThemeEnabled === 'boolean' ? parsed.glassThemeEnabled : false,
     };
   } catch {
     return DEFAULT_PREFERENCES;
