@@ -15,9 +15,12 @@ import {
   RefreshCw,
   GitBranch,
   Code2,
-  ArrowDown,
   Bot,
   User as UserIcon,
+  Play,
+  Pause,
+  Network,
+  Share2,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { getTabCache, setTabCache } from '@/lib/tabMemoryCache';
@@ -109,81 +112,277 @@ function renderInlineText(text: string): React.ReactNode[] {
   return tokens;
 }
 
-// ── Visual Flowchart Renderer for Mermaid Blocks ──
+// ── Visual Diagram Renderer (Flowcharts, Circular Trees/Graphs, Cisco Packet-Tracer Topologies) ──
+type NodeShape = 'rect' | 'circle' | 'diamond';
+type NetworkDeviceKind = 'router' | 'switch' | 'pc' | 'server' | 'cloud' | 'firewall' | 'generic';
+
+interface ParsedNode {
+  id: string;
+  label: string;
+  shape: NodeShape;
+  deviceKind: NetworkDeviceKind;
+}
+
+interface ParsedEdge {
+  from: string;
+  to: string;
+  edgeLabel?: string;
+  directed: boolean;
+}
+
+function detectDeviceKind(id: string, label: string): NetworkDeviceKind {
+  const s = `${id} ${label}`.toLowerCase();
+  if (/\b(router|gateway|gw|r\d+)\b/.test(s)) return 'router';
+  if (/\b(switch|sw\d+|l2|l3|hub|bridge)\b/.test(s)) return 'switch';
+  if (/\b(firewall|fw|asa|utm|ids|ips)\b/.test(s)) return 'firewall';
+  if (/\b(server|srv|dns|dhcp|web|mail|db|database|ftp|nas)\b/.test(s)) return 'server';
+  if (/\b(cloud|internet|wan|isp)\b/.test(s)) return 'cloud';
+  if (/\b(pc|host|laptop|client|workstation|user|node|pc\d+)\b/.test(s)) return 'pc';
+  return 'generic';
+}
+
+function renderDeviceIcon(kind: NetworkDeviceKind, x: number, y: number) {
+  // Crisp 20x20 Cisco-style vector glyphs centered at (x, y)
+  switch (kind) {
+    case 'router':
+      return (
+        <g transform={`translate(${x}, ${y})`}>
+          <circle r="13" fill="#0284c7" fillOpacity="0.18" stroke="#38bdf8" strokeWidth="1.6" />
+          <path d="M-6 0 H6 M0 -6 V6 M-4 -4 L4 4 M-4 4 L4 -4" stroke="#38bdf8" strokeWidth="1.4" strokeLinecap="round" />
+        </g>
+      );
+    case 'switch':
+      return (
+        <g transform={`translate(${x}, ${y})`}>
+          <rect x="-14" y="-10" width="28" height="20" rx="4" fill="#0d9488" fillOpacity="0.18" stroke="#2dd4bf" strokeWidth="1.6" />
+          <path d="M-8 -3 H8 M4 -6 L8 -3 L4 0 M8 3 H-8 M-4 0 L-8 3 L-4 6" stroke="#2dd4bf" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </g>
+      );
+    case 'firewall':
+      return (
+        <g transform={`translate(${x}, ${y})`}>
+          <rect x="-13" y="-10" width="26" height="20" rx="4" fill="#e11d48" fillOpacity="0.18" stroke="#fb7185" strokeWidth="1.6" />
+          <path d="M-13 -3 H13 M-13 3 H13 M-4 -10 V-3 M4 -3 V3 M-4 3 V10" stroke="#fb7185" strokeWidth="1.3" />
+        </g>
+      );
+    case 'server':
+      return (
+        <g transform={`translate(${x}, ${y})`}>
+          <rect x="-11" y="-12" width="22" height="24" rx="4" fill="#7c3aed" fillOpacity="0.18" stroke="#a78bfa" strokeWidth="1.6" />
+          <line x1="-6" y1="-5" x2="6" y2="-5" stroke="#a78bfa" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="-6" y1="0" x2="6" y2="0" stroke="#a78bfa" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="-5" cy="6" r="1.5" fill="#34d399" />
+        </g>
+      );
+    case 'cloud':
+      return (
+        <g transform={`translate(${x}, ${y})`}>
+          <path
+            d="M-8 6 H8 C11 6 13 4 13 1 C13 -2 10.5 -4 8 -4 C7 -8 3 -10 -1 -9 C-4.5 -8.5 -7 -5.5 -7 -2 C-10 -1.5 -12 0.5 -12 3 C-12 5 -10 6 -8 6 Z"
+            fill="#6366f1"
+            fillOpacity="0.18"
+            stroke="#818cf8"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        </g>
+      );
+    case 'pc':
+    default:
+      return (
+        <g transform={`translate(${x}, ${y})`}>
+          <rect x="-12" y="-10" width="24" height="15" rx="3" fill="#2563eb" fillOpacity="0.18" stroke="#60a5fa" strokeWidth="1.6" />
+          <path d="M-4 5 L-6 10 H6 L4 5" stroke="#60a5fa" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </g>
+      );
+  }
+}
+
 function FlowchartBlock({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
+  const [animateFlow, setAnimateFlow] = useState(true);
+  const uid = React.useId().replace(/:/g, '');
 
-  // Parse mermaid flowchart edges & node labels (preserving branches)
-  const { linearSteps, edgeList, isLinear } = React.useMemo(() => {
-    const labelMap = new Map<string, string>();
-    const edges: Array<{ from: string; to: string; edgeLabel?: string }> = [];
+  const parsed = React.useMemo(() => {
+    const nodeMap = new Map<string, ParsedNode>();
+    const edges: ParsedEdge[] = [];
+    let isHorizontal = false;
 
-    const cleanNode = (raw: string): { id: string; label?: string } => {
+    const registerNode = (raw: string): string => {
       const trimmed = raw.trim();
-      const bracketMatch = trimmed.match(/^([A-Za-z0-9_-]+)\s*(?:\[\s*"?([^"\]]+)"?\s*\]|\(\s*"?([^"\)]+)"?\s*\)|\{\s*"?([^"\}]+)"?\s*\})/);
-      if (bracketMatch) {
-        const id = bracketMatch[1];
-        const label = (bracketMatch[2] || bracketMatch[3] || bracketMatch[4] || id).trim();
-        labelMap.set(id, label);
-        return { id, label };
+      if (!trimmed) return '';
+
+      // Circle ((...)), Rect [...], Rounded (...), Diamond {...}
+      const circleMatch = trimmed.match(/^([A-Za-z0-9_-]+)\s*\(\(\s*"?([^")]+)"?\s*\)\)$/);
+      if (circleMatch) {
+        const id = circleMatch[1];
+        const label = circleMatch[2].trim();
+        nodeMap.set(id, { id, label, shape: 'circle', deviceKind: detectDeviceKind(id, label) });
+        return id;
       }
-      const id = trimmed.replace(/["\[\]\(\)\{\}]/g, '');
-      return { id };
+
+      const shapeMatch = trimmed.match(
+        /^([A-Za-z0-9_-]+)\s*(?:\[\s*"?([^"\]]+)"?\s*\]|\(\s*"?([^"\)]+)"?\s*\)|\{\s*"?([^"\}]+)"?\s*\})$/
+      );
+      if (shapeMatch) {
+        const id = shapeMatch[1];
+        const label = (shapeMatch[2] || shapeMatch[3] || shapeMatch[4] || id).trim();
+        const shape: NodeShape = shapeMatch[4] ? 'diamond' : 'rect';
+        nodeMap.set(id, { id, label, shape, deviceKind: detectDeviceKind(id, label) });
+        return id;
+      }
+
+      const id = trimmed.replace(/["\[\]\(\)\{\}]/g, '').trim();
+      if (id && !nodeMap.has(id)) {
+        nodeMap.set(id, { id, label: id, shape: 'rect', deviceKind: detectDeviceKind(id, id) });
+      }
+      return id;
     };
 
     const lines = code.split('\n').map((l) => l.trim()).filter(Boolean);
     for (const line of lines) {
-      if (/^(flowchart|graph|subgraph|end|style|classDef|%%)/i.test(line)) continue;
-      // Match A -->|label| B or A --> B (label appears AFTER >)
-      const arrowMatch = line.match(/^(.+?)\s*--+>\s*(?:\|([^|]+)\|\s*)?(.+)$/);
-      if (arrowMatch) {
-        const from = cleanNode(arrowMatch[1]);
-        const to = cleanNode(arrowMatch[3]);
-        edges.push({ from: from.id, to: to.id, edgeLabel: arrowMatch[2]?.trim() });
+      if (/^(flowchart|graph)\s+(LR|RL)\b/i.test(line)) {
+        isHorizontal = true;
+        continue;
+      }
+      if (/^(flowchart|graph|subgraph|end|style|classDef|linkStyle|%%)/i.test(line)) continue;
+
+      // Split chained connectors: A -->|lbl| B --- C --> D
+      const tokenRegex = /\s*(--+>|-\.+->|==+>|---)\s*(?:\|([^|]+)\|\s*)?/g;
+      const parts: Array<{ nodeRaw: string; connector?: string; label?: string }> = [];
+      let lastIdx = 0;
+      let m: RegExpExecArray | null;
+      while ((m = tokenRegex.exec(line)) !== null) {
+        const nodeRaw = line.slice(lastIdx, m.index).trim();
+        parts.push({ nodeRaw, connector: m[1], label: m[2]?.trim() });
+        lastIdx = tokenRegex.lastIndex;
+      }
+      const tailRaw = line.slice(lastIdx).trim();
+      if (parts.length > 0 && tailRaw) {
+        parts.push({ nodeRaw: tailRaw });
+        for (let i = 0; i < parts.length - 1; i++) {
+          const fromId = registerNode(parts[i].nodeRaw);
+          const toId = registerNode(parts[i + 1].nodeRaw);
+          if (fromId && toId) {
+            edges.push({
+              from: fromId,
+              to: toId,
+              edgeLabel: parts[i].label,
+              directed: parts[i].connector !== '---',
+            });
+          }
+        }
       } else {
-        cleanNode(line);
+        registerNode(line);
       }
     }
 
-    // Check if graph is strictly linear (no node has out-degree > 1 or in-degree > 1, and no cycles)
-    const outCount = new Map<string, number>();
-    const inCount = new Map<string, number>();
+    const nodes = Array.from(nodeMap.values());
+    if (nodes.length === 0 || edges.length === 0) {
+      return { mode: 'raw' as const, nodes: [], edges: [], positions: new Map(), width: 0, height: 0, isHorizontal };
+    }
+
+    const networkDeviceCount = nodes.filter((n) => n.deviceKind !== 'generic').length;
+    const hasCircle = nodes.some((n) => n.shape === 'circle');
+    const mode: 'network' | 'tree' | 'flowchart' =
+      networkDeviceCount >= 2 || /\b(cisco|packet|topology|vlan|subnet)\b/i.test(code)
+        ? 'network'
+        : hasCircle || edges.some((e) => !e.directed)
+          ? 'tree'
+          : 'flowchart';
+
+    // Default network chains to LR unless user explicitly asked TD/TB
+    const explicitTD = /^(flowchart|graph)\s+(TD|TB)\b/im.test(code);
+    const useHorizontal = mode === 'network' ? !explicitTD : isHorizontal;
+
+    // BFS level assignment from roots
+    const inDeg = new Map<string, number>();
+    const adj = new Map<string, string[]>();
+    for (const n of nodes) {
+      inDeg.set(n.id, 0);
+      adj.set(n.id, []);
+    }
     for (const e of edges) {
-      outCount.set(e.from, (outCount.get(e.from) || 0) + 1);
-      inCount.set(e.to, (inCount.get(e.to) || 0) + 1);
+      inDeg.set(e.to, (inDeg.get(e.to) || 0) + 1);
+      adj.get(e.from)?.push(e.to);
     }
-    const hasBranch = Array.from(outCount.values()).some((c) => c > 1) || Array.from(inCount.values()).some((c) => c > 1);
 
-    const ordered: Array<{ id: string; label: string; edgeLabel?: string }> = [];
-    if (!hasBranch && edges.length > 0) {
-      const seen = new Set<string>();
-      for (const e of edges) {
-        if (!seen.has(e.from)) {
-          seen.add(e.from);
-          ordered.push({ id: e.from, label: labelMap.get(e.from) || e.from });
-        }
-        if (!seen.has(e.to)) {
-          seen.add(e.to);
-          ordered.push({ id: e.to, label: labelMap.get(e.to) || e.to, edgeLabel: e.edgeLabel });
-        } else {
-          // Cycle detected
-          ordered.length = 0;
-          break;
+    const roots = nodes.filter((n) => (inDeg.get(n.id) || 0) === 0).map((n) => n.id);
+    if (roots.length === 0) roots.push(nodes[0].id);
+
+    const levelMap = new Map<string, number>();
+    const queue: string[] = [];
+    for (const r of roots) {
+      levelMap.set(r, 0);
+      queue.push(r);
+    }
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      const curLvl = levelMap.get(cur) || 0;
+      for (const nxt of adj.get(cur) || []) {
+        if (!levelMap.has(nxt)) {
+          levelMap.set(nxt, curLvl + 1);
+          queue.push(nxt);
         }
       }
     }
+    for (const n of nodes) {
+      if (!levelMap.has(n.id)) levelMap.set(n.id, 0);
+    }
 
-    const mappedEdges = edges.map((e) => ({
-      fromLabel: labelMap.get(e.from) || e.from,
-      toLabel: labelMap.get(e.to) || e.to,
-      edgeLabel: e.edgeLabel,
-    }));
+    const levels = new Map<number, ParsedNode[]>();
+    let maxLvl = 0;
+    for (const n of nodes) {
+      const lvl = levelMap.get(n.id) || 0;
+      if (lvl > maxLvl) maxLvl = lvl;
+      if (!levels.has(lvl)) levels.set(lvl, []);
+      levels.get(lvl)!.push(n);
+    }
 
-    return {
-      linearSteps: ordered,
-      edgeList: mappedEdges,
-      isLinear: ordered.length > 0,
-    };
+    const maxPerLevel = Math.max(...Array.from(levels.values()).map((arr) => arr.length), 1);
+
+    const nodeW = mode === 'network' ? 132 : mode === 'tree' ? 74 : 164;
+    const nodeH = mode === 'network' ? 72 : mode === 'tree' ? 74 : 48;
+    const gapX = mode === 'tree' ? 38 : 48;
+    const gapY = mode === 'tree' ? 46 : 54;
+    const padX = 44;
+    const padY = 36;
+
+    const positions = new Map<string, { x: number; y: number }>();
+    let width = 0;
+    let height = 0;
+
+    if (useHorizontal) {
+      const totalH = maxPerLevel * nodeH + (maxPerLevel - 1) * gapY;
+      width = (maxLvl + 1) * nodeW + maxLvl * gapX + padX * 2;
+      height = Math.max(totalH + padY * 2, 160);
+
+      for (let lvl = 0; lvl <= maxLvl; lvl++) {
+        const group = levels.get(lvl) || [];
+        const groupH = group.length * nodeH + (group.length - 1) * gapY;
+        const startY = padY + (totalH - groupH) / 2 + nodeH / 2;
+        const x = padX + lvl * (nodeW + gapX) + nodeW / 2;
+        group.forEach((n, idx) => {
+          positions.set(n.id, { x, y: startY + idx * (nodeH + gapY) });
+        });
+      }
+    } else {
+      const totalW = maxPerLevel * nodeW + (maxPerLevel - 1) * gapX;
+      width = Math.max(totalW + padX * 2, 320);
+      height = (maxLvl + 1) * nodeH + maxLvl * gapY + padY * 2;
+
+      for (let lvl = 0; lvl <= maxLvl; lvl++) {
+        const group = levels.get(lvl) || [];
+        const groupW = group.length * nodeW + (group.length - 1) * gapX;
+        const startX = padX + (totalW - groupW) / 2 + nodeW / 2;
+        const y = padY + lvl * (nodeH + gapY) + nodeH / 2;
+        group.forEach((n, idx) => {
+          positions.set(n.id, { x: startX + idx * (nodeW + gapX), y });
+        });
+      }
+    }
+
+    return { mode, nodes, edges, positions, width, height, useHorizontal };
   }, [code]);
 
   const handleCopy = () => {
@@ -192,58 +391,255 @@ function FlowchartBlock({ code }: { code: string }) {
     setTimeout(() => setCopied(false), 1800);
   };
 
+  const titleLabel =
+    parsed.mode === 'network'
+      ? 'Network Topology (Animated Flow)'
+      : parsed.mode === 'tree'
+        ? 'Tree & Graph Structure'
+        : 'Flowchart';
+
+  const HeaderIcon =
+    parsed.mode === 'network' ? Network : parsed.mode === 'tree' ? Share2 : GitBranch;
+
   return (
-    <div className="my-3 rounded-2xl border border-purple-500/25 bg-slate-50/90 dark:bg-[#0b1020] overflow-hidden">
-      <div className="px-3.5 py-2 border-b border-[var(--color-border-val)] flex items-center justify-between bg-purple-500/10">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-purple-500 dark:text-purple-300">
-          <GitBranch className="w-3.5 h-3.5" />
-          <span>Flowchart</span>
+    <div className="my-3 rounded-2xl border border-purple-500/25 bg-slate-50/90 dark:bg-[#090d1a] overflow-hidden">
+      <div className="px-3.5 py-2 border-b border-[var(--color-border-val)] flex items-center justify-between gap-2 bg-purple-500/10">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-purple-600 dark:text-purple-300">
+          <HeaderIcon className="w-3.5 h-3.5" />
+          <span>{titleLabel}</span>
         </span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-muted-val)] hover:text-[var(--foreground)] cursor-pointer"
-        >
-          {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-          <span>{copied ? 'Copied' : 'Copy'}</span>
-        </button>
+        <div className="flex items-center gap-3">
+          {parsed.mode !== 'raw' && (
+            <button
+              type="button"
+              onClick={() => setAnimateFlow((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-500 dark:text-sky-400 hover:opacity-80 cursor-pointer"
+              title={animateFlow ? 'Pause packet/flow animation' : 'Play packet/flow animation'}
+            >
+              {animateFlow ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+              <span>{animateFlow ? 'Live Flow' : 'Paused'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-muted-val)] hover:text-[var(--foreground)] cursor-pointer"
+          >
+            {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
       </div>
 
-      {isLinear ? (
-        <div className="p-4 flex flex-col items-center gap-1.5">
-          {linearSteps.map((step, idx) => (
-            <React.Fragment key={`${step.id}-${idx}`}>
-              {idx > 0 && (
-                <div className="flex flex-col items-center py-0.5">
-                  {step.edgeLabel && (
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 mb-0.5">
-                      {step.edgeLabel}
-                    </span>
+      {parsed.mode !== 'raw' ? (
+        <div className="overflow-x-auto p-3">
+          <svg
+            viewBox={`0 0 ${parsed.width} ${parsed.height}`}
+            width={parsed.width}
+            height={parsed.height}
+            className="mx-auto block min-w-full rounded-xl border border-[var(--color-border-val)] bg-white dark:bg-[#0b1020]"
+          >
+            <defs>
+              {/* Cisco Packet Tracer-style grid pattern */}
+              <pattern id={`grid-${uid}`} width="24" height="24" patternUnits="userSpaceOnUse">
+                <path
+                  d="M 24 0 L 0 0 0 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeOpacity="0.06"
+                  strokeWidth="1"
+                  className="text-slate-500 dark:text-indigo-300"
+                />
+                <circle cx="0" cy="0" r="1" fill="currentColor" fillOpacity="0.14" className="text-slate-400 dark:text-indigo-400" />
+              </pattern>
+              <marker
+                id={`arrow-${uid}`}
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#8b5cf6" />
+              </marker>
+            </defs>
+
+            <rect width={parsed.width} height={parsed.height} fill={`url(#grid-${uid})`} />
+
+            {/* Edges + Animated Packet / Flow */}
+            {parsed.edges.map((edge, idx) => {
+              const p1 = parsed.positions.get(edge.from);
+              const p2 = parsed.positions.get(edge.to);
+              if (!p1 || !p2) return null;
+
+              const dx = p2.x - p1.x;
+              const dy = p2.y - p1.y;
+              const dist = Math.hypot(dx, dy) || 1;
+              const node1 = parsed.nodes.find((n) => n.id === edge.from);
+              const node2 = parsed.nodes.find((n) => n.id === edge.to);
+
+              const offset1 = node1?.shape === 'circle' ? 28 : parsed.useHorizontal ? 58 : 26;
+              const offset2 = node2?.shape === 'circle' ? 30 : parsed.useHorizontal ? 60 : 28;
+
+              const sx = p1.x + (dx / dist) * Math.min(offset1, dist * 0.4);
+              const sy = p1.y + (dy / dist) * Math.min(offset1, dist * 0.4);
+              const ex = p2.x - (dx / dist) * Math.min(offset2, dist * 0.4);
+              const ey = p2.y - (dy / dist) * Math.min(offset2, dist * 0.4);
+
+              const pathD = `M ${sx} ${sy} L ${ex} ${ey}`;
+              const midX = (sx + ex) / 2;
+              const midY = (sy + ey) / 2;
+
+              return (
+                <g key={`edge-${idx}`}>
+                  <path
+                    d={pathD}
+                    fill="none"
+                    stroke={parsed.mode === 'network' ? '#38bdf8' : '#8b5cf6'}
+                    strokeOpacity="0.45"
+                    strokeWidth="2"
+                    strokeDasharray={animateFlow ? '6 5' : undefined}
+                    markerEnd={edge.directed ? `url(#arrow-${uid})` : undefined}
+                  >
+                    {animateFlow && (
+                      <animate
+                        attributeName="stroke-dashoffset"
+                        from="22"
+                        to="0"
+                        dur="1.1s"
+                        repeatCount="indefinite"
+                      />
+                    )}
+                  </path>
+
+                  {animateFlow && (
+                    <circle
+                      r={parsed.mode === 'network' ? 3.8 : 3}
+                      fill={parsed.mode === 'network' ? '#22d3ee' : '#a855f7'}
+                    >
+                      <animateMotion
+                        dur={`${1.6 + (idx % 3) * 0.35}s`}
+                        repeatCount="indefinite"
+                        path={pathD}
+                      />
+                    </circle>
                   )}
-                  <ArrowDown className="w-4 h-4 text-purple-400/80" />
-                </div>
-              )}
-              <div className="w-full max-w-sm px-4 py-2.5 rounded-xl border border-purple-500/30 bg-white dark:bg-[#131b33] text-center shadow-xs">
-                <p className="text-xs font-semibold text-[var(--foreground)]">{step.label}</p>
-              </div>
-            </React.Fragment>
-          ))}
-        </div>
-      ) : edgeList.length > 0 ? (
-        <div className="p-4 space-y-2">
-          {edgeList.map((e, idx) => (
-            <div key={idx} className="flex items-center gap-2 flex-wrap text-xs">
-              <span className="px-3 py-1.5 rounded-xl border border-purple-500/30 bg-white dark:bg-[#131b33] font-semibold text-[var(--foreground)]">
-                {e.fromLabel}
-              </span>
-              <span className="text-purple-400 font-semibold inline-flex items-center gap-1">
-                {e.edgeLabel ? `—[${e.edgeLabel}]→` : '→'}
-              </span>
-              <span className="px-3 py-1.5 rounded-xl border border-purple-500/30 bg-white dark:bg-[#131b33] font-semibold text-[var(--foreground)]">
-                {e.toLabel}
-              </span>
-            </div>
-          ))}
+
+                  {edge.edgeLabel && (
+                    <g transform={`translate(${midX}, ${midY})`}>
+                      <rect
+                        x={-(edge.edgeLabel.length * 3.3 + 8)}
+                        y="-9"
+                        width={edge.edgeLabel.length * 6.6 + 16}
+                        height="18"
+                        rx="9"
+                        fill="#1e1b4b"
+                        stroke="#6366f1"
+                        strokeOpacity="0.5"
+                      />
+                      <text
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize="10"
+                        fontWeight="600"
+                        fill="#e0e7ff"
+                      >
+                        {edge.edgeLabel}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Nodes */}
+            {parsed.nodes.map((node) => {
+              const pos = parsed.positions.get(node.id);
+              if (!pos) return null;
+              const shortLabel =
+                node.label.length > 22 ? `${node.label.slice(0, 20)}…` : node.label;
+
+              if (node.shape === 'circle') {
+                return (
+                  <g key={node.id} transform={`translate(${pos.x}, ${pos.y})`}>
+                    <title>{node.label}</title>
+                    <circle
+                      r="27"
+                      className="fill-white dark:fill-[#11182d]"
+                      stroke="#3b82f6"
+                      strokeWidth="2.5"
+                    />
+                    <text
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize="12"
+                      fontWeight="700"
+                      className="fill-slate-800 dark:fill-slate-100"
+                    >
+                      {shortLabel.length > 8 ? `${shortLabel.slice(0, 7)}…` : shortLabel}
+                    </text>
+                  </g>
+                );
+              }
+
+              if (parsed.mode === 'network') {
+                return (
+                  <g key={node.id} transform={`translate(${pos.x}, ${pos.y})`}>
+                    <title>{node.label}</title>
+                    <rect
+                      x="-62"
+                      y="-32"
+                      width="124"
+                      height="64"
+                      rx="12"
+                      className="fill-white dark:fill-[#11182d]"
+                      stroke="#38bdf8"
+                      strokeOpacity="0.45"
+                      strokeWidth="1.5"
+                    />
+                    {renderDeviceIcon(node.deviceKind, 0, -9)}
+                    <text
+                      y="19"
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize="10.5"
+                      fontWeight="600"
+                      className="fill-slate-800 dark:fill-slate-100"
+                    >
+                      {shortLabel}
+                    </text>
+                  </g>
+                );
+              }
+
+              return (
+                <g key={node.id} transform={`translate(${pos.x}, ${pos.y})`}>
+                  <title>{node.label}</title>
+                  <rect
+                    x="-76"
+                    y="-22"
+                    width="152"
+                    height="44"
+                    rx={node.shape === 'diamond' ? '22' : '12'}
+                    className="fill-white dark:fill-[#131b33]"
+                    stroke={node.shape === 'diamond' ? '#38bdf8' : '#8b5cf6'}
+                    strokeOpacity="0.55"
+                    strokeWidth="1.6"
+                  />
+                  <text
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize="11.5"
+                    fontWeight="600"
+                    className="fill-slate-800 dark:fill-slate-100"
+                  >
+                    {shortLabel}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
         </div>
       ) : (
         <pre className="p-3.5 text-xs font-mono text-[var(--foreground)] overflow-x-auto whitespace-pre-wrap">
@@ -570,7 +966,7 @@ export default function DriveFlowAiChat({ role }: { role: 'user' | 'admin' }) {
               DriveFlow AI
             </h1>
             <p className="text-[11px] sm:text-xs text-[var(--color-muted-val)]">
-              Text-only study, coding &amp; assignment assistant (with flowcharts).
+              Smart cloud assistant for files, code, assignments &amp; visual diagrams.
             </p>
           </div>
         </div>
