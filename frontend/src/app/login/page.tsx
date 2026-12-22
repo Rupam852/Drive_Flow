@@ -393,6 +393,16 @@ export default function LoginPage() {
           </Link>
         </p>
 
+        <div className="mt-3 flex items-center justify-center gap-3 text-[11px] text-[var(--color-muted-val)]">
+          <Link href="/privacy" className="hover:underline">
+            Privacy Policy
+          </Link>
+          <span>&bull;</span>
+          <Link href="/terms" className="hover:underline">
+            Terms of Service
+          </Link>
+        </div>
+
       {/* Rejection / Pending Popup */}
       {showPopup && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
