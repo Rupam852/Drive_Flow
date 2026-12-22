@@ -3,6 +3,7 @@ jdk_folder/
 node_modules/
 .env
 .env.*
+!.env.example
 dist/
 build/
 .next/
