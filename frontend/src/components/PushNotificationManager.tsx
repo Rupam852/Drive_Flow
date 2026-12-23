@@ -7,6 +7,7 @@ import { PushNotifications, Token, ActionPerformed, PushNotificationSchema } fro
 import api from '@/lib/api';
 import { emitNotificationSync } from '@/lib/notificationState';
 import { AppUpdateNotification } from '@/hooks/useAppUpdater';
+import { stripMarkdown } from '@/lib/formatText';
 
 export default function PushNotificationManager() {
   const router = useRouter();
@@ -133,21 +134,9 @@ export default function PushNotificationManager() {
 
             // Show a heads-up status bar notification on Android even when app is open
             try {
-              const cleanNotifText = (s: string) =>
-                s
-                  .replace(/```[a-zA-Z0-9_-]*\r?\n?|```/g, '')
-                  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
-                  .replace(/^#{1,6}\s+/gm, '')
-                  .replace(/^\s*[-*]\s+/gm, '• ')
-                  .replace(/\*\*([^*]+)\*\*/g, '$1')
-                  .replace(/\*([^*\n]+)\*/g, '$1')
-                  .replace(/`([^`]+)`/g, '$1')
-                  .replace(/\*\*|###|##/g, '')
-                  .trim();
-
               await AppUpdateNotification.showAnnouncementNotification({
-                title: cleanNotifText(notification.title || 'DriveFlow Announcement'),
-                body: cleanNotifText(notification.body || ''),
+                title: stripMarkdown(notification.title || 'DriveFlow Announcement'),
+                body: stripMarkdown(notification.body || ''),
                 url: getTargetUrlForRole(notification.data?.url, notification.data?.notificationId),
                 notificationId: notification.data?.notificationId || '',
               });

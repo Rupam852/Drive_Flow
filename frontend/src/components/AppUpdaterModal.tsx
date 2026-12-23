@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import CloudLogo from '@/components/CloudLogo';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
+import { formatAppVersion, stripMarkdown } from '@/lib/formatText';
 
 interface AppUpdaterModalProps {
   isOpen: boolean;
@@ -54,6 +55,10 @@ export default function AppUpdaterModal({
   }, 20, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const formattedCurrent = formatAppVersion(currentVersion);
+  const formattedLatest = formatAppVersion(latestVersion);
+  const cleanDescription = stripMarkdown(description);
 
   const handleDownloadAndInstall = () => {
     const url = downloadUrl || process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL || '';
@@ -105,11 +110,10 @@ export default function AppUpdaterModal({
             </div>
 
             <div
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border mb-3 ${
-                hasUpdate
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border mb-3 ${hasUpdate
                   ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
                   : 'bg-blue-500/10 border-blue-500/25 text-blue-700 dark:text-sky-300'
-              }`}
+                }`}
             >
               {hasUpdate ? (
                 <>
@@ -129,7 +133,7 @@ export default function AppUpdaterModal({
             </div>
 
             <h3 className="text-2xl font-extrabold tracking-tight">
-              {hasUpdate ? `Update to v${latestVersion}` : 'DriveFlow is Up to Date'}
+              {hasUpdate ? `Update to ${formattedLatest}` : 'DriveFlow is Up to Date'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {hasUpdate
@@ -145,7 +149,7 @@ export default function AppUpdaterModal({
                 Installed
               </span>
               <span className="inline-block px-3 py-1 rounded-lg bg-slate-100 dark:bg-white/10 text-xs font-extrabold">
-                v{currentVersion}
+                {formattedCurrent}
               </span>
             </div>
 
@@ -156,13 +160,12 @@ export default function AppUpdaterModal({
                 Latest
               </span>
               <span
-                className={`inline-block px-3 py-1 rounded-lg border text-xs font-extrabold ${
-                  hasUpdate
+                className={`inline-block px-3 py-1 rounded-lg border text-xs font-extrabold ${hasUpdate
                     ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
                     : 'bg-slate-100 dark:bg-white/10 border-transparent'
-                }`}
+                  }`}
               >
-                v{latestVersion}
+                {formattedLatest}
               </span>
             </div>
           </div>
@@ -204,13 +207,13 @@ export default function AppUpdaterModal({
                   <FileText className="w-3 h-3" />
                 </div>
                 <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-                  What&apos;s New in v{latestVersion}
+                  What&apos;s New in {formattedLatest}
                 </span>
               </div>
               <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line max-h-44 overflow-y-auto pr-1">
-                {description && description.trim().length > 0
-                  ? description.trim()
-                  : `Version ${latestVersion} is ready with speed improvements, new features, and security optimizations.`}
+                {cleanDescription.length > 0
+                  ? cleanDescription
+                  : `Version ${formattedLatest} is ready with speed improvements, new features, and security optimizations.`}
               </div>
             </div>
           )}
@@ -228,16 +231,14 @@ export default function AppUpdaterModal({
               role="switch"
               aria-checked={autoCheckEnabled}
               onClick={() => onToggleAutoCheck(!autoCheckEnabled)}
-              className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-150 shrink-0 ${
-                autoCheckEnabled
+              className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-150 shrink-0 ${autoCheckEnabled
                   ? 'bg-blue-600 dark:bg-sky-500'
                   : 'bg-slate-300 dark:bg-slate-700'
-              }`}
+                }`}
             >
               <span
-                className={`bg-white w-4 h-4 rounded-full shadow-sm transition-transform duration-150 ${
-                  autoCheckEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
+                className={`bg-white w-4 h-4 rounded-full shadow-sm transition-transform duration-150 ${autoCheckEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
               />
             </button>
           </div>
@@ -252,7 +253,7 @@ export default function AppUpdaterModal({
               className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs active:scale-[0.99] transition-transform flex items-center justify-center gap-2 cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              <span>Download &amp; Install v{latestVersion}</span>
+              <span>Download &amp; Install {formattedLatest}</span>
               <ExternalLink className="w-3.5 h-3.5 opacity-80" />
             </button>
           )}

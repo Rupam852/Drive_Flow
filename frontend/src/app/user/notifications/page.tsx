@@ -11,6 +11,7 @@ import {
 import Link from 'next/link';
 import api from '@/lib/api';
 import { getTabCache, setTabCache } from '@/lib/tabMemoryCache';
+import { stripMarkdown } from '@/lib/formatText';
 
 import { emitNotificationSync, NOTIFICATION_SYNC_EVENT, NotificationSyncPayload } from '@/lib/notificationState';
 
@@ -302,12 +303,12 @@ function UserNotificationsContent() {
                     )}
 
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
-                      {item.title}
+                      {stripMarkdown(item.title)}
                     </h3>
                   </div>
 
                   <p className="text-xs text-slate-600 dark:text-gray-300 line-clamp-2 leading-relaxed">
-                    {item.message}
+                    {stripMarkdown(item.message)}
                   </p>
                 </div>
 
@@ -373,7 +374,7 @@ function UserNotificationsContent() {
                       </span>
                     </div>
                     <h2 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
-                      {selectedNotification.title}
+                      {stripMarkdown(selectedNotification.title)}
                     </h2>
                   </div>
                 </div>
@@ -391,7 +392,7 @@ function UserNotificationsContent() {
               <div className="p-5 overflow-y-auto space-y-4 flex-1">
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/5">
                   <p className="text-sm text-slate-700 dark:text-gray-200 whitespace-pre-line leading-relaxed selection:bg-purple-500 selection:text-white">
-                    {selectedNotification.message}
+                    {stripMarkdown(selectedNotification.message)}
                   </p>
                 </div>
 

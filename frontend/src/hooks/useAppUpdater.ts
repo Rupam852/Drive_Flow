@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { registerPlugin, Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
+import { formatAppVersion, stripMarkdown } from '@/lib/formatText';
 
 interface AppUpdateNotificationPlugin {
   requestNotificationPermission(): Promise<{ granted: boolean; requested: boolean }>;
@@ -85,13 +86,15 @@ export function useAppUpdater() {
       setHasUpdate(newer);
 
       if (newer) {
-        setStatusMessage(`New update ${serverVer} is available!`);
+        const cleanVer = formatAppVersion(serverVer);
+        const cleanDesc = stripMarkdown(serverDesc);
+        setStatusMessage(`New update ${cleanVer} is available!`);
         if (Capacitor.isNativePlatform()) {
           try {
             await AppUpdateNotification.showUpdateNotification({
-              version: serverVer,
-              title: `New Update Available: ${serverVer}`,
-              body: serverDesc ? `DriveFlow ${serverVer}: ${serverDesc}` : `DriveFlow ${serverVer} is available! Tap to download and install.`,
+              version: cleanVer,
+              title: `New Update Available: ${cleanVer}`,
+              body: cleanDesc ? `DriveFlow ${cleanVer}: ${cleanDesc}` : `DriveFlow ${cleanVer} is available! Tap to download and install.`,
               downloadUrl: targetUrl,
             });
           } catch (e) {
