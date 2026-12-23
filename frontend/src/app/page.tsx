@@ -6,12 +6,14 @@ import CloudLogo from '@/components/CloudLogo';
 
 const PRIMARY_DOMAIN = 'https://driveflow.rupam.space';
 const MIRROR_DOMAIN = 'https://driveflowrupam.pages.dev';
+const EMERGENCY_DOMAIN = 'https://driveflowrupam.netlify.app';
 const REDIRECT_SECONDS = 8;
 
 export default function RedirectNoticePage() {
   const [secondsLeft, setSecondsLeft] = useState<number>(REDIRECT_SECONDS);
   const [primaryUrl, setPrimaryUrl] = useState<string>(PRIMARY_DOMAIN);
   const [mirrorUrl, setMirrorUrl] = useState<string>(MIRROR_DOMAIN);
+  const [emergencyUrl, setEmergencyUrl] = useState<string>(EMERGENCY_DOMAIN);
   const [paused, setPaused] = useState<boolean>(false);
 
   useEffect(() => {
@@ -22,6 +24,7 @@ export default function RedirectNoticePage() {
           : '';
       setPrimaryUrl(`${PRIMARY_DOMAIN}${pathAndQuery}`);
       setMirrorUrl(`${MIRROR_DOMAIN}${pathAndQuery}`);
+      setEmergencyUrl(`${EMERGENCY_DOMAIN}${pathAndQuery}`);
     }
   }, []);
 
@@ -135,6 +138,26 @@ export default function RedirectNoticePage() {
             </div>
             <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" />
           </a>
+
+          {/* Emergency College / Restricted Network Mirror (Netlify) */}
+          <div className="pt-2 mt-1 border-t border-slate-200 dark:border-white/10 space-y-2">
+            <p className="text-[11px] text-amber-600 dark:text-amber-300/90 text-center leading-relaxed font-medium">
+              College or restricted Wi-Fi blocking <code className="font-mono">.space</code> or <code className="font-mono">.pages.dev</code>? Use our emergency backup link:
+            </p>
+            <a
+              href={emergencyUrl}
+              onClick={() => setPaused(true)}
+              className="w-full py-3 px-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-3 transition-colors"
+            >
+              <div className="text-left min-w-0">
+                <p className="text-xs font-bold truncate">Emergency College / Wi-Fi Mirror</p>
+                <p className="text-[10px] text-emerald-600/80 dark:text-emerald-300/80 font-mono truncate">
+                  driveflowrupam.netlify.app
+                </p>
+              </div>
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
+            </a>
+          </div>
         </div>
       </div>
     </main>
